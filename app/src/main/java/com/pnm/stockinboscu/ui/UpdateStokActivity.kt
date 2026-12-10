@@ -1,0 +1,318 @@
+package com.pnm.stockinboscu.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import com.pnm.stockinboscu.R
+import com.pnm.stockinboscu.data.AppDatabase
+import com.pnm.stockinboscu.data.ProductEntity
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+class UpdateStokActivity : AppCompatActivity() {
+    private lateinit var viewFinder: PreviewView
+    private lateinit var cameraExecutor: ExecutorService
+
+    private lateinit var cardDetailProduk: MaterialCardView
+    private lateinit var btnUpdateStok: MaterialButton
+    
+    private lateinit var tvNamaProduk: TextView
+    private lateinit var tvStokSaatIni: TextView
+    private lateinit var imgProduk: ImageView
+    private lateinit var cardGantiFotoUpdate: MaterialCardView
+    
+    private lateinit var etHargaBeliUpdate: TextInputEditText
+    private lateinit var etHargaJualUpdate: TextInputEditText
+    private lateinit var etJumlahTambahan: TextInputEditText
+    
+    private var scannedProduct: ProductEntity? = null
+    private var selectedFotoPath: String? = null
+    private var lastScanTime = 0L
+
+    private val selectPhotoLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            val savedPath = copyUriToInternalStorage(it)
+            if (savedPath != null) {
+                selectedFotoPath = savedPath
+                imgProduk.setImageDrawable(null)
+                imgProduk.imageTintList = null
+                imgProduk.colorFilter = null
+                imgProduk.setPadding(0, 0, 0, 0)
+                imgProduk.scaleType = ImageView.ScaleType.CENTER_CROP
+                imgProduk.setImageURI(Uri.fromFile(File(savedPath)))
+                Toast.makeText(this, "Foto produk berhasil dipilih", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            startCamera()
+        } else {
+            Toast.makeText(this, "Izin kamera ditolak!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_update_stok)
+        supportActionBar?.hide()
+
+        viewFinder = findViewById(R.id.viewFinder)
+        cameraExecutor = Executors.newSingleThreadExecutor()
+
+        cardDetailProduk = findViewById(R.id.cardDetailProduk)
+        btnUpdateStok = findViewById(R.id.btnUpdateStok)
+        cardGantiFotoUpdate = findViewById(R.id.cardGantiFotoUpdate)
+        
+        tvNamaProduk = findViewById(R.id.tvNamaProduk)
+        tvStokSaatIni = findViewById(R.id.tvStokSaatIni)
+        imgProduk = findViewById(R.id.imgProduk)
+        
+        etHargaBeliUpdate = findViewById(R.id.etHargaBeliUpdate)
+        etHargaJualUpdate = findViewById(R.id.etHargaJualUpdate)
+        etJumlahTambahan = findViewById(R.id.etJumlahTambahan)
+
+        val btnBack = findViewById<ImageView>(R.id.btnBack)
+        btnBack.setOnClickListener { finish() }
+
+        val openPhotoPicker = {
+            selectPhotoLauncher.launch("image/*")
+        }
+
+        cardGantiFotoUpdate.setOnClickListener { openPhotoPicker() }
+        imgProduk.setOnClickListener { openPhotoPicker() }
+
+        btnUpdateStok.setOnClickListener {
+            simpanUpdateStok()
+        }
+
+        if (allPermissionsGranted()) {
+            startCamera()
+        } else {
+            requestPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun startCamera() {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+
+        cameraProviderFuture.addListener({
+            val cameraProvider: ProcessCameraProvider = cameraProviderFuture.get()
+
+            val preview = Preview.Builder().build().also {
+                it.setSurfaceProvider(viewFinder.surfaceProvider)
+            }
+
+            val imageAnalyzer = ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+                .also {
+                    it.setAnalyzer(cameraExecutor) { imageProxy ->
+                        processImageProxy(imageProxy)
+                    }
+                }
+
+            val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+
+            try {
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    this, cameraSelector, preview, imageAnalyzer
+                )
+            } catch (exc: Exception) {
+                Toast.makeText(this, "Gagal menyalakan kamera", Toast.LENGTH_SHORT).show()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
+    private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
+        val mediaImage = imageProxy.image
+        if (mediaImage != null) {
+            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            val scanner = BarcodeScanning.getClient()
+
+            scanner.process(image)
+                .addOnSuccessListener { barcodes ->
+                    for (barcode in barcodes) {
+                        barcode.rawValue?.let { nilaiBarcode ->
+                            validasiBarcode(nilaiBarcode)
+                        }
+                    }
+                }
+                .addOnCompleteListener {
+                    imageProxy.close()
+                }
+        } else {
+            imageProxy.close()
+        }
+    }
+
+    private fun validasiBarcode(barcode: String) {
+        // Jika sedang menampilkan form detail produk yang discan, kunci scanner agar tidak mereset form edit
+        if (scannedProduct != null) return
+
+        val waktuSekarang = System.currentTimeMillis()
+        if (waktuSekarang - lastScanTime < 2000) return
+        lastScanTime = waktuSekarang
+
+        val prefs = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
+        val currentUsername = prefs.getString("LOGGED_IN_USER", "") ?: ""
+
+        val database = AppDatabase.getDatabase(this)
+        val productDao = database.productDao()
+
+        lifecycleScope.launch {
+            val product = productDao.getProductByBarcode(barcode, currentUsername)
+            if (product != null) {
+                scannedProduct = product
+                selectedFotoPath = product.fotoUri
+                
+                tvNamaProduk.text = product.namaProduk
+                tvStokSaatIni.text = product.stok.toString()
+                etHargaBeliUpdate.setText(product.hargaBeli.toString())
+                etHargaJualUpdate.setText(product.hargaJual.toString())
+                etJumlahTambahan.setText("0")
+                
+                if (product.fotoUri != null && File(product.fotoUri).exists()) {
+                    imgProduk.setImageDrawable(null)
+                    imgProduk.imageTintList = null
+                    imgProduk.colorFilter = null
+                    imgProduk.setPadding(0, 0, 0, 0)
+                    imgProduk.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imgProduk.setImageURI(Uri.fromFile(File(product.fotoUri)))
+                } else {
+                    imgProduk.setImageResource(R.drawable.ic_add_photo)
+                }
+
+                tampilkanDetail()
+            } else {
+                sembunyikanDetail()
+                Toast.makeText(this@UpdateStokActivity, "Produk belum terdaftar di toko Anda!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun tampilkanDetail() {
+        cardDetailProduk.visibility = View.VISIBLE
+    }
+
+    private fun sembunyikanDetail() {
+        scannedProduct = null
+        selectedFotoPath = null
+        cardDetailProduk.visibility = View.GONE
+        etHargaBeliUpdate.setText("")
+        etHargaJualUpdate.setText("")
+        etJumlahTambahan.setText("")
+    }
+
+    private fun simpanUpdateStok() {
+        val product = scannedProduct ?: return
+
+        val hargaBeliStr = etHargaBeliUpdate.text.toString().trim()
+        val hargaJualStr = etHargaJualUpdate.text.toString().trim()
+        val tambahanStr = etJumlahTambahan.text.toString().trim()
+
+        if (hargaBeliStr.isEmpty() || hargaJualStr.isEmpty()) {
+            Toast.makeText(this, "Harga beli dan harga jual wajib diisi!", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val hargaBeliInt = hargaBeliStr.toIntOrNull() ?: product.hargaBeli
+        val hargaJualInt = hargaJualStr.toIntOrNull() ?: product.hargaJual
+        val tambahan = tambahanStr.toIntOrNull() ?: 0
+
+        if (hargaBeliInt <= 0 || hargaJualInt <= 0) {
+            Toast.makeText(this, "Harga harus lebih dari 0", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (tambahan < 0) {
+            Toast.makeText(this, "Jumlah tambahan stok tidak boleh negatif", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val stokBaru = product.stok + tambahan
+        val updatedProduct = product.copy(
+            hargaBeli = hargaBeliInt,
+            hargaJual = hargaJualInt,
+            stok = stokBaru,
+            fotoUri = selectedFotoPath ?: product.fotoUri
+        )
+
+        lifecycleScope.launch {
+            val database = AppDatabase.getDatabase(this@UpdateStokActivity)
+            database.productDao().updateProduct(updatedProduct)
+
+            val prefs = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
+            val currentUsername = prefs.getString("LOGGED_IN_USER", "") ?: ""
+
+            val notifPesan = if (tambahan > 0) {
+                "Data ${product.namaProduk} diperbarui (+ $tambahan stok, total: $stokBaru pcs)."
+            } else {
+                "Data ${product.namaProduk} (foto & harga) berhasil diperbarui."
+            }
+
+            com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
+                this@UpdateStokActivity,
+                "Produk Diperbarui 🔄",
+                notifPesan,
+                "STOK",
+                currentUsername
+            )
+
+            Toast.makeText(this@UpdateStokActivity, "Data produk berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+            sembunyikanDetail()
+            finish()
+        }
+    }
+
+    private fun copyUriToInternalStorage(uri: Uri): String? {
+        return try {
+            val inputStream = contentResolver.openInputStream(uri) ?: return null
+            val fileName = "PRODUCT_${System.currentTimeMillis()}.jpg"
+            val file = File(filesDir, fileName)
+            file.outputStream().use { outputStream ->
+                inputStream.copyTo(outputStream)
+            }
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun allPermissionsGranted() = ContextCompat.checkSelfPermission(
+        this, Manifest.permission.CAMERA
+    ) == PackageManager.PERMISSION_GRANTED
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cameraExecutor.shutdown()
+    }
+}

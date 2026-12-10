@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">StockinBoscu</string>
+    <string name="nav_beranda">Beranda</string>
+    <string name="nav_transaksi">Transaksi</string>
+    <string name="nav_produk">Produk</string>
+    <string name="nav_profil">Profil</string>
+</resources>
