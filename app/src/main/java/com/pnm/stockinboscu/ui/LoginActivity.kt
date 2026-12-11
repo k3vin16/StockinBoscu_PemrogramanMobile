@@ -3,6 +3,7 @@ package com.pnm.stockinboscu.ui
 import android.content.Intent
 import android.graphics.Paint
 import android.os.Bundle
+import android.util.Log
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class LoginActivity : AppCompatActivity() {
 
@@ -62,14 +64,28 @@ class LoginActivity : AppCompatActivity() {
             btnLogin.isEnabled = false
 
             lifecycleScope.launch(Dispatchers.IO) {
-                // 1. Cek di Room DB Lokal HP ini
+                val docIdLower = inputUsername.lowercase(Locale.getDefault())
+
+                // 1. Cek di Room DB Lokal HP ini (Case Insensitive)
                 var user = userDao.getUserByUsername(inputUsername)
+                if (user == null && docIdLower != inputUsername) {
+                    user = userDao.getUserByUsername(docIdLower)
+                }
+
+                var cloudFetchError: String? = null
 
                 // 2. Jika tidak ditemukan di lokal (misal login di HP baru), cek ke Firebase Firestore Cloud
                 if (user == null) {
                     val firestore = FirebaseFirestore.getInstance()
                     try {
-                        val doc = firestore.collection("users").document(inputUsername).get().await()
+                        // Pathway A: Cek Document ID Lowercase (misal: "kevin")
+                        var doc = firestore.collection("users").document(docIdLower).get().await()
+
+                        // Pathway B: Cek Document ID Case Asli (misal: "Kevin")
+                        if (!doc.exists() && docIdLower != inputUsername) {
+                            doc = firestore.collection("users").document(inputUsername).get().await()
+                        }
+
                         if (doc.exists()) {
                             val fetchedUsername = doc.getString("username") ?: inputUsername
                             val fetchedPhone = doc.getString("phone") ?: ""
@@ -77,13 +93,48 @@ class LoginActivity : AppCompatActivity() {
                             val newUser = UserEntity(username = fetchedUsername, phone = fetchedPhone, password = fetchedPassword)
                             userDao.insertUser(newUser)
                             user = newUser
+                        } else {
+                            // Pathway C: Query by username_lower or username field
+                            val querySnap = firestore.collection("users")
+                                .whereEqualTo("username_lower", docIdLower)
+                                .get().await()
+
+                            if (!querySnap.isEmpty) {
+                                val firstDoc = querySnap.documents.first()
+                                val fetchedUsername = firstDoc.getString("username") ?: inputUsername
+                                val fetchedPhone = firstDoc.getString("phone") ?: ""
+                                val fetchedPassword = firstDoc.getString("password") ?: ""
+                                val newUser = UserEntity(username = fetchedUsername, phone = fetchedPhone, password = fetchedPassword)
+                                userDao.insertUser(newUser)
+                                user = newUser
+                            } else {
+                                val querySnapOriginal = firestore.collection("users")
+                                    .whereEqualTo("username", inputUsername)
+                                    .get().await()
+
+                                if (!querySnapOriginal.isEmpty) {
+                                    val firstDoc = querySnapOriginal.documents.first()
+                                    val fetchedUsername = firstDoc.getString("username") ?: inputUsername
+                                    val fetchedPhone = firstDoc.getString("phone") ?: ""
+                                    val fetchedPassword = firstDoc.getString("password") ?: ""
+                                    val newUser = UserEntity(username = fetchedUsername, phone = fetchedPhone, password = fetchedPassword)
+                                    userDao.insertUser(newUser)
+                                    user = newUser
+                                }
+                            }
                         }
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        Log.e("LoginActivity", "Cloud User Fetch Error", e)
+                        cloudFetchError = e.localizedMessage ?: "Koneksi cloud bermasalah"
+                    }
                 }
 
                 withContext(Dispatchers.Main) {
                     btnLogin.isEnabled = true
                     if (user == null) {
+                        if (cloudFetchError != null) {
+                            Toast.makeText(this@LoginActivity, "Gagal terhubung ke cloud server. Pastikan internet aktif saat login di HP baru.", Toast.LENGTH_LONG).show()
+                        }
                         etUsername.error = "Username belum terdaftar, silakan lakukan Pendaftaran Akun terlebih dahulu"
                         etUsername.requestFocus()
                     } else {

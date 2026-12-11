@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class RegisterActivity : AppCompatActivity() {
 
@@ -52,14 +53,22 @@ class RegisterActivity : AppCompatActivity() {
             btnRegister.isEnabled = false
 
             lifecycleScope.launch(Dispatchers.IO) {
+                val docId = inputUsername.lowercase(Locale.getDefault())
                 val existingLocal = userDao.getUserByUsername(inputUsername)
                 var existingCloud = false
 
                 val firestore = FirebaseFirestore.getInstance()
                 try {
-                    val doc = firestore.collection("users").document(inputUsername).get().await()
+                    val doc = firestore.collection("users").document(docId).get().await()
                     if (doc.exists()) {
                         existingCloud = true
+                    } else {
+                        val querySnap = firestore.collection("users")
+                            .whereEqualTo("username_lower", docId)
+                            .get().await()
+                        if (!querySnap.isEmpty) {
+                            existingCloud = true
+                        }
                     }
                 } catch (_: Exception) {}
 
@@ -76,12 +85,17 @@ class RegisterActivity : AppCompatActivity() {
 
                             val userMap = hashMapOf(
                                 "username" to inputUsername,
+                                "username_lower" to docId,
                                 "phone" to inputPhone,
                                 "password" to inputPassword,
                                 "createdAt" to System.currentTimeMillis()
                             )
                             try {
-                                firestore.collection("users").document(inputUsername).set(userMap).await()
+                                firestore.collection("users").document(docId).set(userMap).await()
+                                // Juga simpan dengan Document ID asli case (jika beda)
+                                if (docId != inputUsername) {
+                                    firestore.collection("users").document(inputUsername).set(userMap).await()
+                                }
                             } catch (_: Exception) {}
 
                             withContext(Dispatchers.Main) {
