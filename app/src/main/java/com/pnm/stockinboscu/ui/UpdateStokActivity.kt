@@ -2,6 +2,8 @@ package com.pnm.stockinboscu.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -25,7 +27,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
 import com.pnm.stockinboscu.data.ProductEntity
+import com.pnm.stockinboscu.utils.ProductObjectDetector
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -41,11 +46,17 @@ class UpdateStokActivity : AppCompatActivity() {
     private lateinit var tvStokSaatIni: TextView
     private lateinit var imgProduk: ImageView
     private lateinit var cardGantiFotoUpdate: MaterialCardView
+
+    private lateinit var chipModeScanAi: MaterialButton
+    private lateinit var chipModeScanBarcode: MaterialButton
+    private lateinit var tvModeScanLabel: TextView
     
     private lateinit var etHargaBeliUpdate: TextInputEditText
     private lateinit var etHargaJualUpdate: TextInputEditText
     private lateinit var etJumlahTambahan: TextInputEditText
-    
+
+    private var objectDetector: ProductObjectDetector? = null
+    private var isAiMode: Boolean = true // Default Mode: Scan Barang AI
     private var scannedProduct: ProductEntity? = null
     private var selectedFotoPath: String? = null
     private var lastScanTime = 0L
@@ -85,10 +96,15 @@ class UpdateStokActivity : AppCompatActivity() {
 
         viewFinder = findViewById(R.id.viewFinder)
         cameraExecutor = Executors.newSingleThreadExecutor()
+        objectDetector = ProductObjectDetector(this)
 
         cardDetailProduk = findViewById(R.id.cardDetailProduk)
         btnUpdateStok = findViewById(R.id.btnUpdateStok)
         cardGantiFotoUpdate = findViewById(R.id.cardGantiFotoUpdate)
+
+        chipModeScanAi = findViewById(R.id.chipModeScanAi)
+        chipModeScanBarcode = findViewById(R.id.chipModeScanBarcode)
+        tvModeScanLabel = findViewById(R.id.tvModeScanLabel)
         
         tvNamaProduk = findViewById(R.id.tvNamaProduk)
         tvStokSaatIni = findViewById(R.id.tvStokSaatIni)
@@ -112,10 +128,36 @@ class UpdateStokActivity : AppCompatActivity() {
             simpanUpdateStok()
         }
 
+        setupModeSwitchers()
+
         if (allPermissionsGranted()) {
             startCamera()
         } else {
             requestPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun setupModeSwitchers() {
+        chipModeScanAi.setOnClickListener {
+            isAiMode = true
+            chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
+
+            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
+
+            tvModeScanLabel.text = "Deteksi AI Aktif..."
+        }
+
+        chipModeScanBarcode.setOnClickListener {
+            isAiMode = false
+            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            chipModeScanBarcode.setTextColor(Color.parseColor("#FFFFFF"))
+
+            chipModeScanAi.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            chipModeScanAi.setTextColor(Color.parseColor("#0A2A1B"))
+
+            tvModeScanLabel.text = "Scan Barcode Aktif..."
         }
     }
 
@@ -153,29 +195,169 @@ class UpdateStokActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-            val scanner = BarcodeScanning.getClient()
+        if (scannedProduct != null) {
+            imageProxy.close()
+            return
+        }
 
-            scanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    for (barcode in barcodes) {
-                        barcode.rawValue?.let { nilaiBarcode ->
-                            validasiBarcode(nilaiBarcode)
+        if (isAiMode) {
+            val waktuSekarang = System.currentTimeMillis()
+            if (waktuSekarang - lastScanTime >= 1500) {
+                val bitmap = imageProxyToBitmap(imageProxy)
+                if (bitmap != null) {
+                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.45f)
+                    if (detection != null) {
+                        lastScanTime = waktuSekarang
+                        val confPercent = (detection.confidence * 100).toInt()
+                        runOnUiThread {
+                            tvModeScanLabel.text = "AI: ${detection.label} ($confPercent%)"
                         }
+                        prosesAiDetection(detection.label)
                     }
                 }
-                .addOnCompleteListener {
-                    imageProxy.close()
-                }
-        } else {
+            }
             imageProxy.close()
+        } else {
+            val mediaImage = imageProxy.image
+            if (mediaImage != null) {
+                val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                val scanner = BarcodeScanning.getClient()
+
+                scanner.process(image)
+                    .addOnSuccessListener { barcodes ->
+                        for (barcode in barcodes) {
+                            barcode.rawValue?.let { nilaiBarcode ->
+                                validasiBarcode(nilaiBarcode)
+                            }
+                        }
+                    }
+                    .addOnCompleteListener {
+                        imageProxy.close()
+                    }
+            } else {
+                imageProxy.close()
+            }
+        }
+    }
+
+    private fun prosesAiDetection(label: String) {
+        val prefs = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
+        val currentUsername = prefs.getString("LOGGED_IN_USER", "") ?: ""
+
+        val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
+        val mappedName = storePrefs.getString("AI_MAP_${currentUsername}_${label}", "") ?: ""
+        val targetQuery = if (mappedName.isNotEmpty()) mappedName else label
+
+        val productDao = AppDatabase.getDatabase(this).productDao()
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            var product = productDao.getProductByNameOrBarcode("%$targetQuery%", targetQuery, currentUsername)
+
+            if (product == null) {
+                val allProds = productDao.getAllProducts(currentUsername)
+                if (allProds.isNotEmpty()) {
+                    product = allProds.find { p ->
+                        p.namaProduk.contains(targetQuery, ignoreCase = true) ||
+                        targetQuery.contains(p.namaProduk, ignoreCase = true) ||
+                        p.barcode.equals(targetQuery, ignoreCase = true)
+                    }
+
+                    // Auto-link jika toko baru punya 1 produk
+                    if (product == null && allProds.size == 1) {
+                        product = allProds[0]
+                        storePrefs.edit().putString("AI_MAP_${currentUsername}_${label}", product.namaProduk).apply()
+                    }
+                }
+            }
+
+            withContext(Dispatchers.Main) {
+                if (product != null) {
+                    scannedProduct = product
+                    selectedFotoPath = product.fotoUri
+
+                    tvNamaProduk.text = product.namaProduk
+                    tvStokSaatIni.text = product.stok.toString()
+                    etHargaBeliUpdate.setText(product.hargaBeli.toString())
+                    etHargaJualUpdate.setText(product.hargaJual.toString())
+                    etJumlahTambahan.setText("0")
+
+                    if (product.fotoUri != null && File(product.fotoUri).exists()) {
+                        imgProduk.setImageDrawable(null)
+                        imgProduk.imageTintList = null
+                        imgProduk.colorFilter = null
+                        imgProduk.setPadding(0, 0, 0, 0)
+                        imgProduk.scaleType = ImageView.ScaleType.CENTER_CROP
+                        imgProduk.setImageURI(Uri.fromFile(File(product.fotoUri)))
+                    } else {
+                        imgProduk.setImageResource(R.drawable.ic_add_photo)
+                    }
+
+                    tampilkanDetail()
+                    Toast.makeText(this@UpdateStokActivity, "AI Mendeteksi: ${product.namaProduk}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val allProds = withContext(Dispatchers.IO) { productDao.getAllProducts(currentUsername) }
+                    if (allProds.isNotEmpty()) {
+                        showQuickAiLinkerDialog(label, allProds, currentUsername)
+                    } else {
+                        Toast.makeText(this@UpdateStokActivity, "AI Mendeteksi: $label (Belum terdaftar di toko)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showQuickAiLinkerDialog(label: String, allProds: List<ProductEntity>, username: String) {
+        val prodNames = allProds.map { "${it.namaProduk} (Stok: ${it.stok})" }.toTypedArray()
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("AI Mendeteksi Objek (#$label)")
+            .setMessage("Pilih produk di toko Anda untuk dihubungkan ke AI:")
+            .setItems(prodNames) { dialog, which ->
+                val selectedProduct = allProds[which]
+                val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
+                storePrefs.edit().putString("AI_MAP_${username}_${label}", selectedProduct.namaProduk).apply()
+
+                scannedProduct = selectedProduct
+                selectedFotoPath = selectedProduct.fotoUri
+
+                tvNamaProduk.text = selectedProduct.namaProduk
+                tvStokSaatIni.text = selectedProduct.stok.toString()
+                etHargaBeliUpdate.setText(selectedProduct.hargaBeli.toString())
+                etHargaJualUpdate.setText(selectedProduct.hargaJual.toString())
+                etJumlahTambahan.setText("0")
+
+                if (selectedProduct.fotoUri != null && File(selectedProduct.fotoUri).exists()) {
+                    imgProduk.setImageDrawable(null)
+                    imgProduk.imageTintList = null
+                    imgProduk.colorFilter = null
+                    imgProduk.setPadding(0, 0, 0, 0)
+                    imgProduk.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imgProduk.setImageURI(Uri.fromFile(File(selectedProduct.fotoUri)))
+                } else {
+                    imgProduk.setImageResource(R.drawable.ic_add_photo)
+                }
+
+                tampilkanDetail()
+                Toast.makeText(this, "Berhasil dihubungkan ke ${selectedProduct.namaProduk}!", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Batal") { dialog, _ -> dialog.dismiss() }
+            .show()
+    }
+
+    private fun imageProxyToBitmap(imageProxy: androidx.camera.core.ImageProxy): Bitmap? {
+        return try {
+            val bitmap = imageProxy.toBitmap()
+            val matrix = android.graphics.Matrix().apply {
+                postRotate(imageProxy.imageInfo.rotationDegrees.toFloat())
+            }
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        } catch (e: Exception) {
+            null
         }
     }
 
     private fun validasiBarcode(barcode: String) {
-        // Jika sedang menampilkan form detail produk yang discan, kunci scanner agar tidak mereset form edit
         if (scannedProduct != null) return
 
         val waktuSekarang = System.currentTimeMillis()
@@ -313,6 +495,7 @@ class UpdateStokActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        objectDetector?.close()
         cameraExecutor.shutdown()
     }
 }

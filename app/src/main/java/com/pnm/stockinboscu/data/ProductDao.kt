@@ -16,6 +16,17 @@ interface ProductDao {
     @Query("SELECT * FROM tabel_produk WHERE barcode = :barcode AND username = :username LIMIT 1")
     suspend fun getProductByBarcode(barcode: String, username: String): ProductEntity?
 
+    // Cari barang berdasarkan pencarian nama produk fleksibel untuk AI Object Detection
+    @Query("SELECT * FROM tabel_produk WHERE nama_produk LIKE :query AND username = :username LIMIT 1")
+    suspend fun getProductByNameQuery(query: String, username: String): ProductEntity?
+
+    @Query("SELECT * FROM tabel_produk WHERE nama_produk LIKE :query LIMIT 1")
+    suspend fun getProductByNameQuery(query: String): ProductEntity?
+
+    // Cari barang berdasarkan nama atau barcode fleksibel
+    @Query("SELECT * FROM tabel_produk WHERE (nama_produk LIKE :query OR barcode = :rawLabel) AND username = :username LIMIT 1")
+    suspend fun getProductByNameOrBarcode(query: String, rawLabel: String, username: String): ProductEntity?
+
     // Perbarui data barang
     @Update
     suspend fun updateProduct(product: ProductEntity): Int

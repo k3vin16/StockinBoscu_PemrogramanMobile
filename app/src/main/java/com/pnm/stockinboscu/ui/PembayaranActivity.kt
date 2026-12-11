@@ -5,8 +5,11 @@ import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -14,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -25,6 +29,7 @@ class PembayaranActivity : AppCompatActivity() {
 
     private var totalBelanja = 0
     private var totalItem = 0
+    private var selectedMetode = "TUNAI" // "TUNAI" atau "QRIS"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,10 +44,19 @@ class PembayaranActivity : AppCompatActivity() {
         val tvTotalHargaBesar = findViewById<TextView>(R.id.tvTotalHargaBesar)
         val tvTotalItemBesar = findViewById<TextView>(R.id.tvTotalItemBesar)
 
+        val btnMetodeTunai = findViewById<MaterialButton>(R.id.btnMetodeTunai)
+        val btnMetodeQris = findViewById<MaterialButton>(R.id.btnMetodeQris)
+
+        val containerTunai = findViewById<LinearLayout>(R.id.containerTunai)
+        val containerQris = findViewById<LinearLayout>(R.id.containerQris)
+
         val etUangTunai = findViewById<EditText>(R.id.etUangTunai)
         val tvRincianTotalBelanja = findViewById<TextView>(R.id.tvRincianTotalBelanja)
         val tvRincianUangTunai = findViewById<TextView>(R.id.tvRincianUangTunai)
         val tvKembalian = findViewById<TextView>(R.id.tvKembalian)
+
+        val progressQris = findViewById<ProgressBar>(R.id.progressQris)
+        val tvStatusQris = findViewById<TextView>(R.id.tvStatusQris)
 
         val btnBayar = findViewById<MaterialButton>(R.id.btnBayar)
         val btnBarangLain = findViewById<MaterialButton>(R.id.btnBarangLain)
@@ -56,11 +70,40 @@ class PembayaranActivity : AppCompatActivity() {
         tvTotalItemBesar.text = "$totalItem item"
         tvRincianTotalBelanja.text = strTotalBelanja
 
-        // Tombol kembali dan tambah barang lain (fungsinya sama-sama balik ke halaman sebelumnya)
+        // Tombol kembali dan tambah barang lain
         btnBack.setOnClickListener { finish() }
         btnBarangLain.setOnClickListener { finish() }
 
-        // Sensor pengetikan pintar (Real-time Calculator)
+        // Switcher Metode Pembayaran (Tunai vs QRIS)
+        btnMetodeTunai.setOnClickListener {
+            selectedMetode = "TUNAI"
+            containerTunai.visibility = View.VISIBLE
+            containerQris.visibility = View.GONE
+
+            btnMetodeTunai.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            btnMetodeTunai.setTextColor(Color.parseColor("#FFFFFF"))
+
+            btnMetodeQris.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            btnMetodeQris.setTextColor(Color.parseColor("#0A2A1B"))
+
+            btnBayar.text = "Proses Pembayaran Tunai"
+        }
+
+        btnMetodeQris.setOnClickListener {
+            selectedMetode = "QRIS"
+            containerTunai.visibility = View.GONE
+            containerQris.visibility = View.VISIBLE
+
+            btnMetodeQris.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            btnMetodeQris.setTextColor(Color.parseColor("#FFFFFF"))
+
+            btnMetodeTunai.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            btnMetodeTunai.setTextColor(Color.parseColor("#0A2A1B"))
+
+            btnBayar.text = "Verifikasi Pembayaran QRIS ✨"
+        }
+
+        // Real-time Calculator Uang Tunai
         etUangTunai.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -69,100 +112,115 @@ class PembayaranActivity : AppCompatActivity() {
                 val input = s.toString().trim()
                 val uangTunai = if (input.isNotEmpty()) input.toIntOrNull() ?: 0 else 0
 
-                // Render nominal uang tunai ke format Rupiah
                 tvRincianUangTunai.text = formatRupiah.format(uangTunai).replace("Rp", "Rp ")
-
-                // Logika kalkulasi kembalian
                 val kembalian = uangTunai - totalBelanja
 
                 if (kembalian >= 0) {
                     tvKembalian.text = formatRupiah.format(kembalian).replace("Rp", "Rp ")
-                    tvKembalian.setTextColor(Color.parseColor("#0A9B54")) // Hijau (Aman)
+                    tvKembalian.setTextColor(Color.parseColor("#0A9B54"))
                 } else {
                     tvKembalian.text = "Uang kurang!"
-                    tvKembalian.setTextColor(Color.parseColor("#F43F5E")) // Merah (Kurang)
+                    tvKembalian.setTextColor(Color.parseColor("#F43F5E"))
                 }
             }
         })
 
-        // Validasi pamungkas saat tombol Bayar ditekan
+        // Validasi dan Eksekusi Pembayaran
         btnBayar.setOnClickListener {
-            val input = etUangTunai.text.toString().trim()
-            val uangTunai = if (input.isNotEmpty()) input.toIntOrNull() ?: 0 else 0
+            if (selectedMetode == "TUNAI") {
+                val input = etUangTunai.text.toString().trim()
+                val uangTunai = if (input.isNotEmpty()) input.toIntOrNull() ?: 0 else 0
 
-            if (uangTunai < totalBelanja) {
-                Toast.makeText(this, "Uang pembayaran masih kurang, boscu!", Toast.LENGTH_SHORT).show()
-                etUangTunai.requestFocus()
-            } else {
-                val cartBarcodes = intent.getStringArrayListExtra("CART_BARCODES")
-                val cartQtys = intent.getIntegerArrayListExtra("CART_QTYS")
+                if (uangTunai < totalBelanja) {
+                    Toast.makeText(this, "Uang pembayaran tunai kurang!", Toast.LENGTH_SHORT).show()
+                    etUangTunai.requestFocus()
+                    return@setOnClickListener
+                }
 
-                val prefsUser = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
-                val currentUsername = prefsUser.getString("LOGGED_IN_USER", "") ?: ""
+                prosesSelesaikanTransaksi("TUNAI", strTotalBelanja)
+            } else { // QRIS
+                btnBayar.isEnabled = false
+                btnBayar.text = "Memverifikasi Pembayaran QRIS..."
+                progressQris.visibility = View.VISIBLE
+                tvStatusQris.text = "Memeriksa status pembayaran dari server..."
 
                 lifecycleScope.launch {
-                    var transactionCost = 0L
-                    val transactionRevenue = totalBelanja.toLong()
-
-                    // Reduce product stock in Room Database & Calculate transaction cost
-                    if (cartBarcodes != null && cartQtys != null && cartBarcodes.size == cartQtys.size) {
-                        val database = AppDatabase.getDatabase(this@PembayaranActivity)
-                        val productDao = database.productDao()
-
-                        for (i in cartBarcodes.indices) {
-                            val barcode = cartBarcodes[i]
-                            val qty = cartQtys[i]
-                            val product = productDao.getProductByBarcode(barcode, currentUsername)
-                            if (product != null) {
-                                transactionCost += (product.hargaBeli.toLong() * qty)
-                                val stokBaru = maxOf(0, product.stok - qty)
-                                product.stok = stokBaru
-                                productDao.updateProduct(product)
-                            }
-                        }
-                    }
-
-                    val transactionProfit = maxOf(0L, transactionRevenue - transactionCost)
-
-                    // Catat transaksi live & profit kumulatif per akun ke SharedPreferences
-                    val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                    val calendar = Calendar.getInstance()
-                    val dayOfWeekIndex = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Mon=0..Sun=6
-
-                    val prefs = getSharedPreferences("TRANSACTIONS_PREFS_$currentUsername", MODE_PRIVATE)
-                    val currentTodaySales = prefs.getInt("SALES_$todayKey", 0)
-                    val currentTodayCount = prefs.getInt("COUNT_$todayKey", 0)
-                    val currentDaySales = prefs.getInt("DAY_SALES_$dayOfWeekIndex", 0)
-
-                    val allTimeSales = prefs.getLong("ALL_TIME_SALES", 0L)
-                    val allTimeProfit = prefs.getLong("ALL_TIME_PROFIT", 0L)
-                    val allTimeCount = prefs.getInt("ALL_TIME_COUNT", 0)
-
-                    prefs.edit()
-                        .putInt("SALES_$todayKey", currentTodaySales + totalBelanja)
-                        .putInt("COUNT_$todayKey", currentTodayCount + 1)
-                        .putInt("DAY_SALES_$dayOfWeekIndex", currentDaySales + totalBelanja)
-                        .putLong("ALL_TIME_SALES", allTimeSales + transactionRevenue)
-                        .putLong("ALL_TIME_PROFIT", allTimeProfit + transactionProfit)
-                        .putInt("ALL_TIME_COUNT", allTimeCount + 1)
-                        .apply()
-
-                    // Kirim Notifikasi Transaksi
-                    com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
-                        this@PembayaranActivity,
-                        "Transaksi Berhasil 🎉",
-                        "Transaksi senilai $strTotalBelanja ($totalItem item) berhasil diproses!",
-                        "TRANSAKSI",
-                        currentUsername
-                    )
-
-                    val intentSukses = Intent(this@PembayaranActivity, SuksesActivity::class.java)
-                    intentSukses.putExtra("TOTAL_BAYAR", totalBelanja)
-                    intentSukses.putExtra("TOTAL_ITEM", totalItem)
-                    startActivity(intentSukses)
-                    finish()
+                    delay(2500) // Simulasi verifikasi transaksi QRIS
+                    progressQris.visibility = View.GONE
+                    tvStatusQris.text = "Pembayaran QRIS Berhasil Disetujui! ✅"
+                    Toast.makeText(this@PembayaranActivity, "Pembayaran QRIS Terverifikasi Berhasil!", Toast.LENGTH_SHORT).show()
+                    prosesSelesaikanTransaksi("QRIS", strTotalBelanja)
                 }
             }
+        }
+    }
+
+    private fun prosesSelesaikanTransaksi(metode: String, strTotalBelanja: String) {
+        val cartBarcodes = intent.getStringArrayListExtra("CART_BARCODES")
+        val cartQtys = intent.getIntegerArrayListExtra("CART_QTYS")
+
+        val prefsUser = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
+        val currentUsername = prefsUser.getString("LOGGED_IN_USER", "") ?: ""
+
+        lifecycleScope.launch {
+            var transactionCost = 0L
+            val transactionRevenue = totalBelanja.toLong()
+
+            if (cartBarcodes != null && cartQtys != null && cartBarcodes.size == cartQtys.size) {
+                val database = AppDatabase.getDatabase(this@PembayaranActivity)
+                val productDao = database.productDao()
+
+                for (i in cartBarcodes.indices) {
+                    val barcode = cartBarcodes[i]
+                    val qty = cartQtys[i]
+                    val product = productDao.getProductByBarcode(barcode, currentUsername)
+                    if (product != null) {
+                        transactionCost += (product.hargaBeli.toLong() * qty)
+                        val stokBaru = maxOf(0, product.stok - qty)
+                        product.stok = stokBaru
+                        productDao.updateProduct(product)
+                    }
+                }
+            }
+
+            val transactionProfit = maxOf(0L, transactionRevenue - transactionCost)
+
+            val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+            val calendar = Calendar.getInstance()
+            val dayOfWeekIndex = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+
+            val prefs = getSharedPreferences("TRANSACTIONS_PREFS_$currentUsername", MODE_PRIVATE)
+            val currentTodaySales = prefs.getInt("SALES_$todayKey", 0)
+            val currentTodayCount = prefs.getInt("COUNT_$todayKey", 0)
+            val currentDaySales = prefs.getInt("DAY_SALES_$dayOfWeekIndex", 0)
+
+            val allTimeSales = prefs.getLong("ALL_TIME_SALES", 0L)
+            val allTimeProfit = prefs.getLong("ALL_TIME_PROFIT", 0L)
+            val allTimeCount = prefs.getInt("ALL_TIME_COUNT", 0)
+
+            prefs.edit()
+                .putInt("SALES_$todayKey", currentTodaySales + totalBelanja)
+                .putInt("COUNT_$todayKey", currentTodayCount + 1)
+                .putInt("DAY_SALES_$dayOfWeekIndex", currentDaySales + totalBelanja)
+                .putLong("ALL_TIME_SALES", allTimeSales + transactionRevenue)
+                .putLong("ALL_TIME_PROFIT", allTimeProfit + transactionProfit)
+                .putInt("ALL_TIME_COUNT", allTimeCount + 1)
+                .apply()
+
+            com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
+                this@PembayaranActivity,
+                "Pembayaran $metode Berhasil 🎉",
+                "Transaksi senilai $strTotalBelanja ($totalItem item) berhasil diproses via $metode!",
+                "TRANSAKSI",
+                currentUsername
+            )
+
+            val intentSukses = Intent(this@PembayaranActivity, SuksesActivity::class.java)
+            intentSukses.putExtra("TOTAL_BAYAR", totalBelanja)
+            intentSukses.putExtra("TOTAL_ITEM", totalItem)
+            intentSukses.putExtra("METODE_BAYAR", metode)
+            startActivity(intentSukses)
+            finish()
         }
     }
 }

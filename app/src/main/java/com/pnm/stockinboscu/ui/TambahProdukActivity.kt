@@ -2,9 +2,12 @@ package com.pnm.stockinboscu.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -22,6 +25,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
 import com.pnm.stockinboscu.data.ProductEntity
+import com.pnm.stockinboscu.utils.ProductObjectDetector
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -39,7 +43,15 @@ class TambahProdukActivity : AppCompatActivity() {
     private lateinit var etHargaJual: TextInputEditText
     private lateinit var etStokAwal: TextInputEditText
 
+    private lateinit var chipModeScanAi: MaterialButton
+    private lateinit var chipModeScanBarcode: MaterialButton
+    private lateinit var tvModeScanLabel: TextView
+
+    private var objectDetector: ProductObjectDetector? = null
+    private var isAiMode: Boolean = true // Default Mode: Scan Barang AI
     private var fotoUri: Uri? = null
+    private var lastAiDetectTime = 0L
+    private var detectedAiLabel: String? = null
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -62,7 +74,7 @@ class TambahProdukActivity : AppCompatActivity() {
         if (isGranted) {
             startCamera()
         } else {
-            Toast.makeText(this, "Izin kamera diperlukan untuk scan barcode!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Izin kamera diperlukan untuk scan!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -78,11 +90,16 @@ class TambahProdukActivity : AppCompatActivity() {
         etHargaJual = findViewById(R.id.etHargaJual)
         etStokAwal = findViewById(R.id.etStokAwal)
 
+        chipModeScanAi = findViewById(R.id.chipModeScanAi)
+        chipModeScanBarcode = findViewById(R.id.chipModeScanBarcode)
+        tvModeScanLabel = findViewById(R.id.tvModeScanLabel)
+
         val btnBack = findViewById<ImageView>(R.id.btnBack)
         val btnSimpanProduk = findViewById<MaterialButton>(R.id.btnSimpanProduk)
         val cardTambahFoto = findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardTambahFoto)
 
         cameraExecutor = Executors.newSingleThreadExecutor()
+        objectDetector = ProductObjectDetector(this)
 
         btnBack.setOnClickListener { finish() }
 
@@ -94,10 +111,36 @@ class TambahProdukActivity : AppCompatActivity() {
             simpanKeDatabase()
         }
 
+        setupModeSwitchers()
+
         if (allPermissionsGranted()) {
             startCamera()
         } else {
             requestPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun setupModeSwitchers() {
+        chipModeScanAi.setOnClickListener {
+            isAiMode = true
+            chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
+
+            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
+
+            tvModeScanLabel.text = "Arahkan kamera ke produk untuk deteksi AI"
+        }
+
+        chipModeScanBarcode.setOnClickListener {
+            isAiMode = false
+            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#0A2A1B"))
+            chipModeScanBarcode.setTextColor(Color.parseColor("#FFFFFF"))
+
+            chipModeScanAi.setBackgroundColor(Color.parseColor("#FFFFFF"))
+            chipModeScanAi.setTextColor(Color.parseColor("#0A2A1B"))
+
+            tvModeScanLabel.text = "Arahkan kamera ke barcode produk"
         }
     }
 
@@ -135,32 +178,66 @@ class TambahProdukActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-            val scanner = BarcodeScanning.getClient()
-
-            scanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    for (barcode in barcodes) {
-                        barcode.rawValue?.let { nilaiBarcode ->
-                            runOnUiThread {
-                                if (etBarcode.text.toString() != nilaiBarcode) {
-                                    etBarcode.setText(nilaiBarcode)
-                                }
+        if (isAiMode) {
+            val waktuSekarang = System.currentTimeMillis()
+            if (waktuSekarang - lastAiDetectTime >= 1500) {
+                val bitmap = imageProxyToBitmap(imageProxy)
+                if (bitmap != null) {
+                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.65f)
+                    if (detection != null) {
+                        lastAiDetectTime = waktuSekarang
+                        detectedAiLabel = detection.label
+                        runOnUiThread {
+                            if (etNamaProduk.text.isNull_or_empty() || etNamaProduk.text.toString() == detection.label) {
+                                etNamaProduk.setText(detection.label)
+                                Toast.makeText(this, "AI Mendeteksi: ${detection.label}", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
                 }
-                .addOnCompleteListener {
-                    imageProxy.close()
-                }
-        } else {
+            }
             imageProxy.close()
+        } else { // Mode Barcode
+            val mediaImage = imageProxy.image
+            if (mediaImage != null) {
+                val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                val scanner = BarcodeScanning.getClient()
+
+                scanner.process(image)
+                    .addOnSuccessListener { barcodes ->
+                        for (barcode in barcodes) {
+                            barcode.rawValue?.let { nilaiBarcode ->
+                                runOnUiThread {
+                                    if (etBarcode.text.toString() != nilaiBarcode) {
+                                        etBarcode.setText(nilaiBarcode)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .addOnCompleteListener {
+                        imageProxy.close()
+                    }
+            } else {
+                imageProxy.close()
+            }
         }
     }
 
-    // Fungsi untuk menggandakan foto dari galeri ke memori internal aplikasi
+    private fun CharSequence?.isNull_or_empty(): Boolean = this == null || this.isEmpty()
+
+    private fun imageProxyToBitmap(imageProxy: androidx.camera.core.ImageProxy): Bitmap? {
+        return try {
+            val bitmap = imageProxy.toBitmap()
+            val matrix = android.graphics.Matrix().apply {
+                postRotate(imageProxy.imageInfo.rotationDegrees.toFloat())
+            }
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun simpanFotoKeInternal(uri: Uri): String? {
         return try {
             val inputStream = contentResolver.openInputStream(uri)
@@ -191,7 +268,6 @@ class TambahProdukActivity : AppCompatActivity() {
         val hargaJual = hargaJualStr.toIntOrNull() ?: 0
         val stok = stokStr.toIntOrNull() ?: 0
 
-        // Salin foto ke internal sebelum menyimpan ke Room
         var pathFotoInternal: String? = null
         fotoUri?.let { uri ->
             pathFotoInternal = simpanFotoKeInternal(uri)
@@ -216,11 +292,17 @@ class TambahProdukActivity : AppCompatActivity() {
                     hargaBeli = hargaBeli,
                     hargaJual = hargaJual,
                     stok = stok,
-                    fotoUri = pathFotoInternal // Menyimpan jalur internal yang aman
+                    fotoUri = pathFotoInternal
                 )
                 productDao.insertProduct(produkBaru)
 
-                // Kirim Notifikasi Produk Baru
+                // Simpan pemetaan AI Label ke Nama Asli Produk di SharedPreferences
+                val rawAiLabel = detectedAiLabel
+                if (!rawAiLabel.isNullOrEmpty()) {
+                    val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
+                    storePrefs.edit().putString("AI_MAP_${currentUsername}_${rawAiLabel}", nama).apply()
+                }
+
                 com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
                     this@TambahProdukActivity,
                     "Produk Baru Ditambahkan 📦",
@@ -241,6 +323,7 @@ class TambahProdukActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        objectDetector?.close()
         cameraExecutor.shutdown()
     }
 }

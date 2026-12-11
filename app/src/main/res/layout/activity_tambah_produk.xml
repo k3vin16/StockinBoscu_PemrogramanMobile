@@ -49,7 +49,45 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Area Kamera Scanner Barcode (Radius 20dp) -->
+        <!-- Mode Switcher Scan (AI vs Barcode) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="10dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chipModeScanAi"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#0A2A1B"
+                android:text="Scan Barang (AI)"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:cornerRadius="19dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/chipModeScanBarcode"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#FFFFFF"
+                android:text="Scan Barcode"
+                android:textColor="#0A2A1B"
+                android:textSize="12sp"
+                app:cornerRadius="19dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
+
+        <!-- Area Kamera Scanner Barcode & AI (Radius 20dp) -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="170dp"
@@ -77,6 +115,7 @@
                     android:background="@drawable/bg_hollow_box" />
 
                 <TextView
+                    android:id="@+id/tvModeScanLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_alignParentBottom="true"
@@ -86,7 +125,7 @@
                     android:backgroundTint="#0A2A1B"
                     android:paddingHorizontal="14dp"
                     android:paddingVertical="5dp"
-                    android:text="Arahkan kamera ke barcode produk"
+                    android:text="Arahkan kamera ke produk untuk deteksi AI"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />

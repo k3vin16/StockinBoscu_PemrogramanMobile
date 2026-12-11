@@ -180,14 +180,16 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvInstructionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Arahkan kamera ke barcode"
+                    android:text="Arahkan kamera ke produk / barcode"
                     android:textColor="#0A2A1B"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/tvInstructionSub"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
@@ -198,18 +200,58 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 5. BINGKAI KAMERA SCANNER BARCODE -->
+    <!-- 5. MODE SWITCHER SCAN (AI vs Barcode) -->
+    <LinearLayout
+        android:id="@+id/layoutModeSwitchKasir"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/cardInstruction">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/chipModeScanAi"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:backgroundTint="#0A2A1B"
+            android:text="Scan Barang (AI)"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:cornerRadius="19dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/chipModeScanBarcode"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:backgroundTint="#FFFFFF"
+            android:text="Scan Barcode"
+            android:textColor="#0A2A1B"
+            android:textSize="12sp"
+            app:cornerRadius="19dp"
+            app:strokeColor="#E5E7EB"
+            app:strokeWidth="1dp" />
+    </LinearLayout>
+
+    <!-- 6. BINGKAI KAMERA SCANNER BARCODE & AI -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardScannerArea"
         android:layout_width="match_parent"
-        android:layout_height="150dp"
+        android:layout_height="140dp"
         android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="10dp"
         app:cardCornerRadius="20dp"
         app:cardElevation="2dp"
         app:strokeColor="#E5E7EB"
         app:strokeWidth="1dp"
-        app:layout_constraintTop_toBottomOf="@id/cardInstruction">
+        app:layout_constraintTop_toBottomOf="@id/layoutModeSwitchKasir">
 
         <RelativeLayout
             android:layout_width="match_parent"
@@ -222,6 +264,7 @@
                 android:layout_height="match_parent" />
 
             <TextView
+                android:id="@+id/tvModeScanLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentBottom="true"
@@ -231,14 +274,14 @@
                 android:backgroundTint="#0A2A1B"
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="4dp"
-                android:text="Memindai..."
+                android:text="Deteksi AI Aktif..."
                 android:textColor="#FFFFFF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </RelativeLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- 6. HEADER KERANJANG BELANJA -->
+    <!-- 7. HEADER KERANJANG BELANJA -->
     <TextView
         android:id="@+id/tvLabelKeranjang"
         android:layout_width="wrap_content"
@@ -265,7 +308,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@id/tvLabelKeranjang" />
 
-    <!-- 7. DAFTAR KERANJANG -->
+    <!-- 8. DAFTAR KERANJANG -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvKeranjang"
         android:layout_width="match_parent"

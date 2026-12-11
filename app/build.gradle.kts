@@ -36,6 +36,16 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    androidResources {
+        noCompress += "tflite"
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -82,6 +92,11 @@ dependencies {
     // Google Generative AI SDK (Gemini AI)
     implementation("com.google.ai.client.generativeai:generativeai:0.9.0")
 
+    // LiteRT (TensorFlow Lite resmi bebas bentrok namespace di AGP 9 / SDK 37)
+    implementation("com.google.ai.edge.litert:litert:1.0.1")
+    implementation("com.google.ai.edge.litert:litert-support-api:1.0.1")
+
+    // Room Database
     val room_version = "2.8.5"
     implementation("androidx.room:room-runtime:$room_version")
     implementation("androidx.room:room-ktx:$room_version")
