@@ -58,9 +58,8 @@ class TransaksiActivity : AppCompatActivity() {
 
     private var objectDetector: ProductObjectDetector? = null
     private var scanMode: String = "DUAL" // "DUAL", "AI", "BARCODE"
-    private var isProcessingAi: Boolean = false // Pengunci agar tidak menumpuk panggilan
-    private var lastScanTime = 0L // Cooldown scan
-    private var lastScannedCode: String? = null // Kode/label barang terakhir yang discan
+    private var isProcessingAi: Boolean = false // Pengunci agar tidak menumpuk pemanggilan AI
+    private var hasScannedCurrentObject: Boolean = false // Pengunci Anti-Spam Single-Shot per objek
     private val keranjangMap = mutableMapOf<String, CartItem>() // Key: Barcode, Value: Data Produk + Qty
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -306,71 +305,57 @@ class TransaksiActivity : AppCompatActivity() {
 
         val mediaImage = imageProxy.image
 
-        if (scanMode == "BARCODE") {
-            if (mediaImage != null) {
-                val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                val scanner = BarcodeScanning.getClient()
-                scanner.process(image)
-                    .addOnSuccessListener { barcodes ->
-                        for (barcode in barcodes) {
-                            barcode.rawValue?.let { nilaiBarcode ->
-                                validasiBarcode(nilaiBarcode)
-                            }
-                        }
-                    }
-                    .addOnCompleteListener { imageProxy.close() }
-            } else {
-                imageProxy.close()
-            }
-            return
-        }
-
-        // Mode DUAL atau AI: Deteksi Barcode & AI Object secara Simultans
         if (mediaImage != null) {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             val scanner = BarcodeScanning.getClient()
 
             scanner.process(image)
                 .addOnSuccessListener { barcodes ->
-                    var barcodeFound = false
-                    for (barcode in barcodes) {
-                        barcode.rawValue?.let { nilaiBarcode ->
-                            if (nilaiBarcode.isNotEmpty()) {
-                                barcodeFound = true
-                                validasiBarcode(nilaiBarcode)
+                    var itemFound = false
+
+                    // 1. Cek Pemindai Barcode Fisik
+                    if (scanMode == "DUAL" || scanMode == "BARCODE") {
+                        for (barcode in barcodes) {
+                            barcode.rawValue?.let { nilaiBarcode ->
+                                if (nilaiBarcode.isNotEmpty()) {
+                                    itemFound = true
+                                    if (!hasScannedCurrentObject) {
+                                        hasScannedCurrentObject = true
+                                        runOnUiThread {
+                                            tvModeScanLabel.text = "Barcode Terbaca: $nilaiBarcode"
+                                        }
+                                        validasiBarcode(nilaiBarcode)
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Jika barcode fisik tidak terbaca di frame ini, jalankan pemindai objek AI!
-                    if (!barcodeFound && (scanMode == "DUAL" || scanMode == "AI")) {
+                    // 2. Jika Barcode tidak terbaca di frame & Mode DUAL/AI aktif, Cek AI Object Detector
+                    if (!itemFound && (scanMode == "DUAL" || scanMode == "AI")) {
                         val bitmap = imageProxyToBitmap(imageProxy)
                         if (bitmap != null) {
                             val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
                             if (detection != null) {
-                                val detectedLabel = detection.label
-                                val waktuSekarang = System.currentTimeMillis()
-                                val isSameItem = (detectedLabel == lastScannedCode)
-
-                                if (!isSameItem || (waktuSekarang - lastScanTime >= 1200)) {
-                                    lastScanTime = waktuSekarang
-                                    lastScannedCode = detectedLabel
+                                itemFound = true
+                                if (!hasScannedCurrentObject) {
+                                    hasScannedCurrentObject = true
                                     isProcessingAi = true
                                     val confPercent = (detection.confidence * 100).toInt()
                                     runOnUiThread {
-                                        tvModeScanLabel.text = "AI: $detectedLabel ($confPercent%)"
+                                        tvModeScanLabel.text = "AI: ${detection.label} ($confPercent%)"
                                     }
-                                    prosesAiDetection(detectedLabel)
-                                }
-                            } else {
-                                val waktuSekarang = System.currentTimeMillis()
-                                if (waktuSekarang - lastScanTime > 1500) {
-                                    lastScannedCode = null
-                                }
-                                runOnUiThread {
-                                    tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode Aktif..."
+                                    prosesAiDetection(detection.label)
                                 }
                             }
+                        }
+                    }
+
+                    // 3. KAMERA BERSIH / TIDAK ADA OBJEK DI FRAME: Reset Pengunci Anti-Spam!
+                    if (!itemFound) {
+                        hasScannedCurrentObject = false
+                        runOnUiThread {
+                            tvModeScanLabel.text = "Arahkan kamera ke produk/barcode..."
                         }
                     }
                 }
@@ -488,13 +473,6 @@ class TransaksiActivity : AppCompatActivity() {
     }
 
     private fun validasiBarcode(barcode: String) {
-        val waktuSekarang = System.currentTimeMillis()
-        val isSameItem = (barcode == lastScannedCode)
-        if (isSameItem && (waktuSekarang - lastScanTime < 1200)) return
-        
-        lastScanTime = waktuSekarang
-        lastScannedCode = barcode
-
         val prefs = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
         val currentUsername = prefs.getString("LOGGED_IN_USER", "") ?: ""
 
@@ -511,6 +489,8 @@ class TransaksiActivity : AppCompatActivity() {
                             existingItem.qty += 1
                             updateUIKeranjang()
                             Toast.makeText(this@TransaksiActivity, "+1 ${product.namaProduk}!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@TransaksiActivity, "Stok ${product.namaProduk} maksimal di keranjang", Toast.LENGTH_SHORT).show()
                         }
                     } else {
                         keranjangMap[barcode] = CartItem(product, 1)

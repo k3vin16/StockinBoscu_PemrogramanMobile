@@ -54,8 +54,8 @@ class TambahProdukActivity : AppCompatActivity() {
 
     private var objectDetector: ProductObjectDetector? = null
     private var scanMode: String = "DUAL" // "DUAL", "AI", "BARCODE"
+    private var hasScannedCurrentObject: Boolean = false // Pengunci Anti-Spam Single-Shot
     private var fotoUri: Uri? = null
-    private var lastAiDetectTime = 0L
     private var detectedAiLabel: String? = null
 
     private val pickImageLauncher = registerForActivityResult(
@@ -199,61 +199,43 @@ class TambahProdukActivity : AppCompatActivity() {
     private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
         val mediaImage = imageProxy.image
 
-        if (scanMode == "BARCODE") {
-            if (mediaImage != null) {
-                val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                val scanner = BarcodeScanning.getClient()
-                scanner.process(image)
-                    .addOnSuccessListener { barcodes ->
-                        for (barcode in barcodes) {
-                            barcode.rawValue?.let { nilaiBarcode ->
-                                runOnUiThread {
-                                    if (etBarcode.text.toString() != nilaiBarcode) {
-                                        etBarcode.setText(nilaiBarcode)
-                                        Toast.makeText(this, "Barcode Terbaca: $nilaiBarcode", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .addOnCompleteListener { imageProxy.close() }
-            } else {
-                imageProxy.close()
-            }
-            return
-        }
-
-        // Mode DUAL atau AI: Jalankan Barcode & AI Object Detector secara Simultans
         if (mediaImage != null) {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
             val scanner = BarcodeScanning.getClient()
 
             scanner.process(image)
                 .addOnSuccessListener { barcodes ->
-                    var barcodeFound = false
-                    for (barcode in barcodes) {
-                        barcode.rawValue?.let { nilaiBarcode ->
-                            if (nilaiBarcode.isNotEmpty()) {
-                                barcodeFound = true
-                                runOnUiThread {
-                                    if (etBarcode.text.toString() != nilaiBarcode) {
-                                        etBarcode.setText(nilaiBarcode)
-                                        Toast.makeText(this, "Barcode Terbaca: $nilaiBarcode", Toast.LENGTH_SHORT).show()
+                    var itemFound = false
+
+                    // 1. Cek Pemindai Barcode Fisik
+                    if (scanMode == "DUAL" || scanMode == "BARCODE") {
+                        for (barcode in barcodes) {
+                            barcode.rawValue?.let { nilaiBarcode ->
+                                if (nilaiBarcode.isNotEmpty()) {
+                                    itemFound = true
+                                    if (!hasScannedCurrentObject) {
+                                        hasScannedCurrentObject = true
+                                        runOnUiThread {
+                                            if (etBarcode.text.toString() != nilaiBarcode) {
+                                                etBarcode.setText(nilaiBarcode)
+                                                Toast.makeText(this, "Barcode Terbaca: $nilaiBarcode", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Jika barcode fisik tidak terbaca, jalankan pemindai objek AI!
-                    if (!barcodeFound && (scanMode == "DUAL" || scanMode == "AI")) {
-                        val waktuSekarang = System.currentTimeMillis()
-                        if (waktuSekarang - lastAiDetectTime >= 1200) {
-                            val bitmap = imageProxyToBitmap(imageProxy)
-                            if (bitmap != null) {
-                                val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
-                                if (detection != null) {
-                                    lastAiDetectTime = waktuSekarang
+                    // 2. Jika Barcode tidak ada di frame & Mode DUAL/AI aktif, Cek AI Object Detector
+                    if (!itemFound && (scanMode == "DUAL" || scanMode == "AI")) {
+                        val bitmap = imageProxyToBitmap(imageProxy)
+                        if (bitmap != null) {
+                            val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
+                            if (detection != null) {
+                                itemFound = true
+                                if (!hasScannedCurrentObject) {
+                                    hasScannedCurrentObject = true
                                     detectedAiLabel = detection.label
                                     val confPercent = (detection.confidence * 100).toInt()
                                     runOnUiThread {
@@ -265,6 +247,14 @@ class TambahProdukActivity : AppCompatActivity() {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // 3. KAMERA BERSIH / TIDAK ADA OBJEK DI FRAME: Reset Pengunci Anti-Spam!
+                    if (!itemFound) {
+                        hasScannedCurrentObject = false
+                        runOnUiThread {
+                            tvModeScanLabel.text = "Arahkan kamera ke produk/barcode..."
                         }
                     }
                 }
