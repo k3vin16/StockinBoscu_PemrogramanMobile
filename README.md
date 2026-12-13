@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/hero.svg" width="100%" alt="StockinBoscu"/>
+</p>
+
 # StockinBoscu
 
 ### Sistem Kasir Pintar (POS), Manajemen Stok & Asisten AI Bisnis UMKM Berbasis Computer Vision
@@ -18,39 +22,51 @@
   <b>StockinBoscu</b> adalah aplikasi Android Native cerdas berbasis <b>Kamera AI (Computer Vision)</b> yang dirancang untuk mempercepat transaksi kasir dan pengelolaan stok barang UMKM. Pengguna cukup mengarahkan kamera ke produk, dan sistem AI akan langsung mengenali serta memproses barang secara otomatis.
 </p>
 
----
+<p align="center">
+  <img src="docs/assets/flow.svg" width="100%" alt="Alur pemindaian"/>
+</p>
 
-## 📑 Daftar Isi
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-- [Tentang Proyek](#-tentang-proyek)
-- [Mengapa StockinBoscu Berbeda](#-mengapa-stockinboscu-berbeda)
-- [Tampilan Aplikasi (Screenshots)](#-tampilan-aplikasi-screenshots)
-- [Fitur-Fitur Utama](#-fitur-fitur-utama)
-- [Arsitektur Sistem](#-arsitektur-sistem)
-- [Teknologi yang Digunakan](#-teknologi-yang-digunakan)
-- [Struktur Folder Proyek](#-struktur-folder-proyek)
-- [Instalasi & Pengaturan](#-instalasi--pengaturan)
-- [Keamanan & API Key](#-keamanan--api-key)
-- [Pengembangan Masa Depan](#-pengembangan-masa-depan)
+## Daftar Isi
 
----
+<p align="center">
+  <a href="#tentang-proyek"><kbd> <br> Tentang Proyek <br> </kbd></a>
+  <a href="#mengapa-stockinboscu-berbeda"><kbd> <br> Mengapa StockinBoscu Berbeda <br> </kbd></a>
+  <a href="#tampilan-aplikasi-screenshots"><kbd> <br> Tampilan Aplikasi (Screenshots) <br> </kbd></a>
+  <a href="#fitur-fitur-utama"><kbd> <br> Fitur-Fitur Utama <br> </kbd></a>
+  <a href="#arsitektur-sistem"><kbd> <br> Arsitektur Sistem <br> </kbd></a>
+  <a href="#teknologi-yang-digunakan"><kbd> <br> Teknologi yang Digunakan <br> </kbd></a>
+  <a href="#struktur-folder-proyek"><kbd> <br> Struktur Folder Proyek <br> </kbd></a>
+  <a href="#instalasi--pengaturan"><kbd> <br> Instalasi & Pengaturan <br> </kbd></a>
+  <a href="#keamanan--api-key"><kbd> <br> Keamanan & API Key <br> </kbd></a>
+  <a href="#pengembangan-masa-depan"><kbd> <br> Pengembangan Masa Depan <br> </kbd></a>
+</p>
 
-## 📌 Tentang Proyek
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
+
+## Tentang Proyek
 
 **StockinBoscu** (`com.pnm.stockinboscu`) memelopori penggunaan **Pemindai Kamera AI (Computer Vision)** sebagai metode utama identifikasi produk untuk kasir dan manajemen stok toko ritel/kelontong UMKM.
 
 Dibandingkan aplikasi kasir konvensional yang mengandalkan pengetikan manual atau pencarian barcode satu per satu, StockinBoscu memprioritaskan **Kamera AI Objek Deteksi**. Cukup arahkan kamera HP ke barang di meja kasir, sistem AI akan langsung mengenali produk, mencocokkannya dengan katalog toko via *Smart 1-Tap AI Linker*, dan memasukkannya ke keranjang belanja dalam hitungan detik.
 
-### 🎯 Tujuan Utama Proyek
+### Tujuan Utama Proyek
 
-- **Mempercepat Kasir**: Menggunakan Kamera AI sebagai metode pemindaian utama untuk mengurangi antrean di toko.
-- **Meningkatkan Efisiensi**: Mengeliminasi pencarian manual dan pengetikan nama produk yang memakan waktu.
-- **Manajemen Stok Otomatis**: Memotong stok di database secara real-time dan memberikan notifikasi stok menipis (<= 5 unit).
-- **Asisten AI Bisnis**: Memberikan rekomendasi promo, analisis omzet, dan laporan bisnis via AI Chatbot Co-Pilot.
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>Mempercepat Kasir</b><br/>Menggunakan Kamera AI sebagai metode pemindaian utama untuk mengurangi antrean di toko.</td>
+    <td width="50%" valign="top"><b>Meningkatkan Efisiensi</b><br/>Mengeliminasi pencarian manual dan pengetikan nama produk yang memakan waktu.</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Manajemen Stok Otomatis</b><br/>Memotong stok di database secara real-time dan memberikan notifikasi stok menipis (&lt;= 5 unit).</td>
+    <td valign="top"><b>Asisten AI Bisnis</b><br/>Memberikan rekomendasi promo, analisis omzet, dan laporan bisnis via AI Chatbot Co-Pilot.</td>
+  </tr>
+</table>
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## 🚀 Mengapa StockinBoscu Berbeda?
+## Mengapa StockinBoscu Berbeda?
 
 StockinBoscu menjadikan **Pemindai Kamera AI** sebagai fitur unggulan nomor 1.
 
@@ -63,9 +79,9 @@ StockinBoscu menjadikan **Pemindai Kamera AI** sebagai fitur unggulan nomor 1.
 | **StockinBoscu AI Co-Pilot** | Groq (Llama 3.3 70B) & Google Gemini AI | Asisten bisnis yang memahami data stok & omzet toko Anda |
 | **Sinkronisasi Lintas HP** | Firebase Cloud Firestore + Room DB | Login di HP mana pun, akun & katalog produk otomatis terunduh |
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## 📱 Tampilan Aplikasi (Screenshots)
+## Tampilan Aplikasi (Screenshots)
 
 > **Tips:** Anda dapat menyimpan foto *screenshot* aplikasi Anda ke dalam folder `docs/screenshots/` di GitHub agar otomatis tampil di sini.
 
@@ -84,11 +100,13 @@ StockinBoscu menjadikan **Pemindai Kamera AI** sebagai fitur unggulan nomor 1.
   <img src="docs/screenshots/payment.png" width="45%" alt="Layar Pembayaran &amp; QRIS"/>
 </p>
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## ✨ Fitur-Fitur Utama
+## Fitur-Fitur Utama
 
-### 01. 🤖 Pemindai Kamera AI Utama (YOLOv8 Computer Vision)
+<details open>
+<summary><b>01. Pemindai Kamera AI Utama (YOLOv8 Computer Vision)</b></summary>
+<br/>
 
 Fitur utama yang menjadikan proses transaksi dan manajemen produk sangat cepat:
 
@@ -97,14 +115,22 @@ Fitur utama yang menjadikan proses transaksi dan manajemen produk sangat cepat:
 - **Deteksi Kamera Live Responsif**: Mengenali produk dari bodi kamera secara real-time dengan batas kecocokan fleksibel (`35% - 70% confidence`).
 - **Mode Barcode Fallback**: Menyediakan tombol switch cepat ke Mode Barcode (Google ML Kit) sebagai cadangan jika diperlukan.
 
-### 02. 🛒 Transaksi Kasir Pintar (Smart POS)
+</details>
+
+<details>
+<summary><b>02. Transaksi Kasir Pintar (Smart POS)</b></summary>
+<br/>
 
 - Keranjang belanja real-time dengan pengontrol kuantitas (+, -, hapus, edit manual).
 - Pemindaian produk instan tanpa jeda untuk barang berbeda.
 - Pembayaran **Tunai**: Kalkulator kembalian otomatis real-time.
 - Pembayaran **QRIS**: Bingkai kode QRIS resmi dengan indikator verifikasi pembayaran otomatis real-time.
 
-### 03. 🧠 StockinBoscu AI Chatbot (Business Co-Pilot)
+</details>
+
+<details>
+<summary><b>03. StockinBoscu AI Chatbot (Business Co-Pilot)</b></summary>
+<br/>
 
 Asisten AI interaktif yang membantu pemilik toko menganalisis operasional:
 
@@ -113,25 +139,39 @@ Asisten AI interaktif yang membantu pemilik toko menganalisis operasional:
 - **Guardrail Ketat**: Khusus menjawab pertanyaan toko & bisnis, menolak pertanyaan di luar topik toko secara sopan, serta balasan bersih tanpa emoji/markdown `*` mentah.
 - Quick Suggestion Chips: `Stok Menipis`, `Omzet Hari Ini`, `Saran Bisnis`, `Produk Terlaris`.
 
-### 04. 📊 Dashboard Analisis & Grafik Penjualan
+</details>
+
+<details>
+<summary><b>04. Dashboard Analisis & Grafik Penjualan</b></summary>
+<br/>
 
 - Visualisasi grafik area omzet penjualan (**MPAndroidChart**) dengan 4 filter periode (*Harian, Mingguan, Bulanan, Tahunan*).
 - Progress bar pencapaian target harian dan skor kesehatan inventaris toko.
 
-### 05. 📦 Manajemen Produk & Edit Stok
+</details>
+
+<details>
+<summary><b>05. Manajemen Produk & Edit Stok</b></summary>
+<br/>
 
 - Tambah produk baru dengan foto galeri, harga beli/jual, dan stok awal.
 - Pembaru produk serbaguna di `UpdateStokActivity` (edit foto, harga beli, harga jual, dan stok) dilengkapi penguncian kamera otomatis saat edit.
 
-### 06. 🔄 Sinkronisasi Cloud & Login Multi-Device
+</details>
+
+<details>
+<summary><b>06. Sinkronisasi Cloud & Login Multi-Device</b></summary>
+<br/>
 
 - Penyimpanan lokal cepat via **Room Database** (SQLite).
 - Sinkronisasi cloud via **Firebase Cloud Firestore**.
 - **Login Multi-Device**: Mendaftar di HP A, lalu login di HP B ➔ Akun dan seluruh katalog produk toko otomatis terunduh dan siap digunakan!
 
----
+</details>
 
-## 🏗️ Arsitektur Sistem
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
+
+## Arsitektur Sistem
 
 ```mermaid
 flowchart TB
@@ -185,35 +225,60 @@ flowchart TB
     CHAT <--> GEMINI
 
     ROOM <--> FIREBASE
+
+    classDef default fill:#06281A,stroke:#2FE08A,color:#ffffff
 ```
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## 🛠️ Teknologi yang Digunakan
+## Teknologi yang Digunakan
 
-### Core Development
+<details open>
+<summary><b>Core Development</b></summary>
+<br/>
+
 - **Bahasa & Platform**: Kotlin 2.1.20 / Android Native
 - **Android SDK**: Compile SDK 37, Target SDK 35, Min SDK 24 (Android 7.0+)
 - **Arsitektur**: Layered MVVM with Kotlin Coroutines (`Dispatchers.IO` & `Dispatchers.Main`)
 
-### Kamera & AI Computer Vision
+</details>
+
+<details>
+<summary><b>Kamera & AI Computer Vision</b></summary>
+<br/>
+
 - **CameraX 1.3.1**: Core, Camera2, Lifecycle, View
 - **AI Object Detection Utama**: LiteRT / TensorFlow Lite 2.14.0 (`model_produk.tflite` & `labels.txt`)
 - **Barcode Scanner Fallback**: Google ML Kit Barcode Scanning 17.2.0
 
-### Database & Cloud
+</details>
+
+<details>
+<summary><b>Database & Cloud</b></summary>
+<br/>
+
 - **Local DB**: Room Database 2.8.5 (SQLite ORM)
 - **Cloud DB**: Firebase Cloud Firestore 27.2.0 (Multi-Device User & Product Sync)
 - **Preferences**: SharedPreferences (`USER_PREFS`, `StockinBoscuPrefs`, `TRANSACTIONS_PREFS_$user`)
 
-### AI Chatbot & Networking
+</details>
+
+<details>
+<summary><b>AI Chatbot & Networking</b></summary>
+<br/>
+
 - **Cloud LLM**: Groq Cloud API (`llama-3.3-70b-versatile`)
 - **Google Generative AI**: Gemini AI SDK 0.9.0
 - **Networking**: Retrofit 2.9.0, Gson 2.9.0, HttpURLConnection
 
----
+</details>
 
-## 📁 Struktur Folder Proyek
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
+
+## Struktur Folder Proyek
+
+<details>
+<summary><b>Klik untuk membuka struktur folder</b></summary>
 
 ```text
 StockinBoscu/
@@ -256,9 +321,11 @@ StockinBoscu/
 └── README.md
 ```
 
----
+</details>
 
-## ⚙️ Instalasi & Pengaturan
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
+
+## Instalasi & Pengaturan
 
 ### Prasyarat
 - **Android Studio** (Ladybug / 2024+ disarankan).
@@ -275,9 +342,9 @@ StockinBoscu/
 4. Hubungkan HP Android Anda via USB Debugging.
 5. Klik tombol **Run (Shift + F10)**.
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## 🔐 Keamanan & API Key
+## Keamanan & API Key
 
 Aplikasi StockinBoscu menerapkan standar keamanan **Enterprise Security**:
 
@@ -288,13 +355,13 @@ Aplikasi StockinBoscu menerapkan standar keamanan **Enterprise Security**:
 - **VCS Protection**: File `local.properties` terdaftar di `.gitignore`, dijamin 100% aman dan **TIDAK AKAN PERNAH TER-PUSH** ke repositori publik GitHub.
 - **Injeksi `BuildConfig`**: Gradle menyuntikkan nilai dari `local.properties` ke `BuildConfig.GROK_API_KEY` secara otomatis saat kompilasi.
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
-## 📄 Lisensi
+## Lisensi
 
-Proyek ini dikembangkan untuk tujuan akademis, tugas akhir, serta pengembangan solusi digitalisasi UMKM.
+Proyek ini dikembangkan untuk tujuan akademis, ujian akhir semester (uas), serta pengembangan solusi digitalisasi UMKM.
 
----
+<img src="docs/assets/divider.svg" width="100%" alt=""/>
 
 <p align="center">
   <b>StockinBoscu</b><br/>
