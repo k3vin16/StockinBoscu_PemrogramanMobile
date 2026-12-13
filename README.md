@@ -83,22 +83,17 @@ StockinBoscu menjadikan **Pemindai Kamera AI** sebagai fitur unggulan nomor 1.
 
 ## Tampilan Aplikasi (Screenshots)
 
-> **Tips:** Anda dapat menyimpan foto *screenshot* aplikasi Anda ke dalam folder `docs/screenshots/` di GitHub agar otomatis tampil di sini.
+| Dashboard Utama | Grafik Penjualan &amp; AI Insight |
+| :---: | :---: |
+| <img src="docs/screenshots/dashboard1.png" width="350"/> | <img src="docs/screenshots/dashboard2.png" width="350"/> |
 
-<p align="center">
-  <img src="docs/screenshots/dashboard1.png" width="45%" alt="Dashboard Utama"/>
-  <img src="docs/screenshots/dashboard2.png" width="45%" alt="Grafik Penjualan &amp; AI Insight"/>
-</p>
+| Pemindai Kamera AI | Transaksi Kasir (POS) |
+| :---: | :---: |
+| <img src="docs/screenshots/ai-scanner.png" width="350"/> | <img src="docs/screenshots/pos-checkout.png" width="350"/> |
 
-<p align="center">
-  <img src="docs/screenshots/ai-scanner.png" width="45%" alt="Kamera AI Scan Barang"/>
-  <img src="docs/screenshots/pos-checkout.png" width="45%" alt="Transaksi Kasir"/>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/ai-chat.png" width="45%" alt="Asisten AI Chatbot"/>
-  <img src="docs/screenshots/payment.png" width="45%" alt="Layar Pembayaran &amp; QRIS"/>
-</p>
+| StockinBoscu AI Chatbot | Pembayaran QRIS &amp; Tunai |
+| :---: | :---: |
+| <img src="docs/screenshots/ai-chat.png" width="350"/> | <img src="docs/screenshots/payment.png" width="350"/> |
 
 <img src="docs/assets/divider.svg" width="100%" alt=""/>
 
