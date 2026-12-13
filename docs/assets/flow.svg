@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="120" viewBox="0 0 1200 120" fill="none">
+  <rect width="1200" height="120" rx="18" fill="#EFF5F1" stroke="#E5E7EB" stroke-width="2"/>
+  <text x="180" y="68" text-anchor="middle" fill="#0A2A1B" font-family="system-ui, sans-serif" font-size="16" font-weight="bold">1. Kamera AI / Barcode</text>
+  <text x="360" y="68" text-anchor="middle" fill="#0A9B54" font-family="system-ui, sans-serif" font-size="20">-&gt;</text>
+  <text x="540" y="68" text-anchor="middle" fill="#0A2A1B" font-family="system-ui, sans-serif" font-size="16" font-weight="bold">2. Keranjang &amp; Stok Room DB</text>
+  <text x="720" y="68" text-anchor="middle" fill="#0A9B54" font-family="system-ui, sans-serif" font-size="20">-&gt;</text>
+  <text x="900" y="68" text-anchor="middle" fill="#0A2A1B" font-family="system-ui, sans-serif" font-size="16" font-weight="bold">3. Tunai / QRIS &amp; AI Co-Pilot</text>
+</svg>

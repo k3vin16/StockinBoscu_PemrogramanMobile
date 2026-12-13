@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" fill="none">
+  <rect width="1200" height="240" rx="24" fill="url(#heroGrad)"/>
+  <defs>
+    <linearGradient id="heroGrad" x1="0" y1="0" x2="1200" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0A2A1B"/>
+      <stop offset="1" stop-color="#0A9B54"/>
+    </linearGradient>
+  </defs>
+  <text x="600" y="110" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="42" font-weight="bold">StockinBoscu</text>
+  <text x="600" y="155" text-anchor="middle" fill="#DCFCE7" font-family="system-ui, sans-serif" font-size="20">Smart POS, Stock Management &amp; AI Business Assistant</text>
+</svg>
