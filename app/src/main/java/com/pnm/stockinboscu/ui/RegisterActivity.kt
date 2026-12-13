@@ -88,14 +88,12 @@ class RegisterActivity : AppCompatActivity() {
                                 "username_lower" to docId,
                                 "phone" to inputPhone,
                                 "password" to inputPassword,
+                                "namaToko" to "Toko $inputUsername",
+                                "namaPemilik" to inputUsername,
                                 "createdAt" to System.currentTimeMillis()
                             )
                             try {
                                 firestore.collection("users").document(docId).set(userMap).await()
-                                // Juga simpan dengan Document ID asli case (jika beda)
-                                if (docId != inputUsername) {
-                                    firestore.collection("users").document(inputUsername).set(userMap).await()
-                                }
                             } catch (_: Exception) {}
 
                             withContext(Dispatchers.Main) {

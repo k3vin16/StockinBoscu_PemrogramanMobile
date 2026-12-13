@@ -20,15 +20,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
 import com.pnm.stockinboscu.data.ProductEntity
 import com.pnm.stockinboscu.utils.ProductObjectDetector
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -48,7 +53,7 @@ class TambahProdukActivity : AppCompatActivity() {
     private lateinit var tvModeScanLabel: TextView
 
     private var objectDetector: ProductObjectDetector? = null
-    private var isAiMode: Boolean = true // Default Mode: Scan Barang AI
+    private var isAiMode: Boolean = true
     private var fotoUri: Uri? = null
     private var lastAiDetectTime = 0L
     private var detectedAiLabel: String? = null
@@ -183,7 +188,7 @@ class TambahProdukActivity : AppCompatActivity() {
             if (waktuSekarang - lastAiDetectTime >= 1500) {
                 val bitmap = imageProxyToBitmap(imageProxy)
                 if (bitmap != null) {
-                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.65f)
+                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
                     if (detection != null) {
                         lastAiDetectTime = waktuSekarang
                         detectedAiLabel = detection.label
@@ -197,7 +202,7 @@ class TambahProdukActivity : AppCompatActivity() {
                 }
             }
             imageProxy.close()
-        } else { // Mode Barcode
+        } else {
             val mediaImage = imageProxy.image
             if (mediaImage != null) {
                 val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
@@ -253,15 +258,20 @@ class TambahProdukActivity : AppCompatActivity() {
     }
 
     private fun simpanKeDatabase() {
-        val barcode = etBarcode.text.toString().trim()
+        var barcodeInput = etBarcode.text.toString().trim()
         val nama = etNamaProduk.text.toString().trim()
         val hargaBeliStr = etHargaBeli.text.toString().trim()
         val hargaJualStr = etHargaJual.text.toString().trim()
         val stokStr = etStokAwal.text.toString().trim()
 
-        if (barcode.isEmpty() || nama.isEmpty() || hargaBeliStr.isEmpty() || hargaJualStr.isEmpty() || stokStr.isEmpty()) {
-            Toast.makeText(this, "Semua kolom wajib diisi!", Toast.LENGTH_SHORT).show()
+        if (nama.isEmpty() || hargaBeliStr.isEmpty() || hargaJualStr.isEmpty() || stokStr.isEmpty()) {
+            Toast.makeText(this, "Nama, harga, dan stok wajib diisi!", Toast.LENGTH_SHORT).show()
             return
+        }
+
+        // Jika barcode kosong, buat barcode unik berbasis timestamp agar produk tidak saling menimpa
+        if (barcodeInput.isEmpty()) {
+            barcodeInput = "BC_${System.currentTimeMillis()}"
         }
 
         val hargaBeli = hargaBeliStr.toIntOrNull() ?: 0
@@ -278,16 +288,18 @@ class TambahProdukActivity : AppCompatActivity() {
 
         val productDao = AppDatabase.getDatabase(this).productDao()
 
-        lifecycleScope.launch {
-            val existingProduct = productDao.getProductByBarcode(barcode, currentUsername)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val existingProduct = productDao.getProductByBarcode(barcodeInput, currentUsername)
 
             if (existingProduct != null) {
-                etBarcode.error = "Barcode ini sudah terdaftar!"
-                etBarcode.requestFocus()
+                withContext(Dispatchers.Main) {
+                    etBarcode.error = "Barcode ini sudah terdaftar untuk '${existingProduct.namaProduk}'!"
+                    etBarcode.requestFocus()
+                }
             } else {
                 val produkBaru = ProductEntity(
                     username = currentUsername,
-                    barcode = barcode,
+                    barcode = barcodeInput,
                     namaProduk = nama,
                     hargaBeli = hargaBeli,
                     hargaJual = hargaJual,
@@ -296,23 +308,46 @@ class TambahProdukActivity : AppCompatActivity() {
                 )
                 productDao.insertProduct(produkBaru)
 
-                // Simpan pemetaan AI Label ke Nama Asli Produk di SharedPreferences
+                // Simpan pemetaan AI Label ke Nama Asli Produk
                 val rawAiLabel = detectedAiLabel
                 if (!rawAiLabel.isNullOrEmpty()) {
                     val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
                     storePrefs.edit().putString("AI_MAP_${currentUsername}_${rawAiLabel}", nama).apply()
                 }
 
-                com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
-                    this@TambahProdukActivity,
-                    "Produk Baru Ditambahkan 📦",
-                    "$nama berhasil ditambahkan dengan stok awal $stok unit.",
-                    "PRODUK",
-                    currentUsername
-                )
+                // Otomatis sinkronkan produk baru ini ke Cloud Firestore
+                try {
+                    val firestore = FirebaseFirestore.getInstance()
+                    val userDocId = currentUsername.lowercase(Locale.getDefault())
+                    val cloudProdMap = hashMapOf(
+                        "barcode" to barcodeInput,
+                        "namaProduk" to nama,
+                        "hargaBeli" to hargaBeli,
+                        "hargaJual" to hargaJual,
+                        "stok" to stok,
+                        "username" to currentUsername,
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                    firestore.collection("users")
+                        .document(userDocId)
+                        .collection("products")
+                        .document(barcodeInput)
+                        .set(cloudProdMap)
+                        .await()
+                } catch (_: Exception) {}
 
-                Toast.makeText(this@TambahProdukActivity, "Barang berhasil ditambahkan!", Toast.LENGTH_SHORT).show()
-                finish()
+                withContext(Dispatchers.Main) {
+                    com.pnm.stockinboscu.utils.NotificationHelper.kirimNotifikasi(
+                        this@TambahProdukActivity,
+                        "Produk Baru Ditambahkan 📦",
+                        "$nama berhasil ditambahkan dengan stok awal $stok unit.",
+                        "PRODUK",
+                        currentUsername
+                    )
+
+                    Toast.makeText(this@TambahProdukActivity, "Barang berhasil ditambahkan!", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
             }
         }
     }

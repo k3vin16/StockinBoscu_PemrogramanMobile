@@ -15,10 +15,14 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
+import com.google.firebase.firestore.FirebaseFirestore
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
+import com.pnm.stockinboscu.data.TransactionEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -57,6 +61,13 @@ class PembayaranActivity : AppCompatActivity() {
 
         val progressQris = findViewById<ProgressBar>(R.id.progressQris)
         val tvStatusQris = findViewById<TextView>(R.id.tvStatusQris)
+        val imgBarcodeQris = findViewById<ImageView>(R.id.imgBarcodeQris)
+
+        // Otomatis muat qris_toko dari drawable jika tersedia
+        val resIdQris = resources.getIdentifier("qris_toko", "drawable", packageName)
+        if (resIdQris != 0 && imgBarcodeQris != null) {
+            imgBarcodeQris.setImageResource(resIdQris)
+        }
 
         val btnBayar = findViewById<MaterialButton>(R.id.btnBayar)
         val btnBarangLain = findViewById<MaterialButton>(R.id.btnBarangLain)
@@ -145,7 +156,7 @@ class PembayaranActivity : AppCompatActivity() {
                 tvStatusQris.text = "Memeriksa status pembayaran dari server..."
 
                 lifecycleScope.launch {
-                    delay(2500) // Simulasi verifikasi transaksi QRIS
+                    delay(2500)
                     progressQris.visibility = View.GONE
                     tvStatusQris.text = "Pembayaran QRIS Berhasil Disetujui! ✅"
                     Toast.makeText(this@PembayaranActivity, "Pembayaran QRIS Terverifikasi Berhasil!", Toast.LENGTH_SHORT).show()
@@ -162,14 +173,17 @@ class PembayaranActivity : AppCompatActivity() {
         val prefsUser = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
         val currentUsername = prefsUser.getString("LOGGED_IN_USER", "") ?: ""
 
-        lifecycleScope.launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             var transactionCost = 0L
             val transactionRevenue = totalBelanja.toLong()
+            val itemsSummaryList = mutableListOf<String>()
+
+            val database = AppDatabase.getDatabase(this@PembayaranActivity)
+            val productDao = database.productDao()
+            val firestore = FirebaseFirestore.getInstance()
+            val userDocId = currentUsername.lowercase(Locale.getDefault())
 
             if (cartBarcodes != null && cartQtys != null && cartBarcodes.size == cartQtys.size) {
-                val database = AppDatabase.getDatabase(this@PembayaranActivity)
-                val productDao = database.productDao()
-
                 for (i in cartBarcodes.indices) {
                     val barcode = cartBarcodes[i]
                     val qty = cartQtys[i]
@@ -177,13 +191,74 @@ class PembayaranActivity : AppCompatActivity() {
                     if (product != null) {
                         transactionCost += (product.hargaBeli.toLong() * qty)
                         val stokBaru = maxOf(0, product.stok - qty)
+                        val terjualBaru = product.jumlahTerjual + qty
+                        
                         product.stok = stokBaru
+                        product.jumlahTerjual = terjualBaru
                         productDao.updateProduct(product)
+
+                        itemsSummaryList.add("${product.namaProduk} (x$qty)")
+
+                        // Update Firestore Cloud product document
+                        try {
+                            val cloudProdMap = hashMapOf(
+                                "barcode" to product.barcode,
+                                "namaProduk" to product.namaProduk,
+                                "hargaBeli" to product.hargaBeli,
+                                "hargaJual" to product.hargaJual,
+                                "stok" to stokBaru,
+                                "jumlahTerjual" to terjualBaru,
+                                "username" to currentUsername,
+                                "updatedAt" to System.currentTimeMillis()
+                            )
+                            firestore.collection("users")
+                                .document(userDocId)
+                                .collection("products")
+                                .document(product.barcode)
+                                .set(cloudProdMap)
+                                .await()
+                        } catch (_: Exception) {}
                     }
                 }
             }
 
             val transactionProfit = maxOf(0L, transactionRevenue - transactionCost)
+
+            // Catat Transaksi di Room DB
+            val nowTimeStr = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("in", "ID")).format(Date())
+            val trxIdStr = "TRX_${System.currentTimeMillis()}"
+            val rincianStr = itemsSummaryList.joinToString(", ")
+
+            val trxEntity = TransactionEntity(
+                username = currentUsername,
+                transactionId = trxIdStr,
+                waktu = nowTimeStr,
+                totalHarga = totalBelanja,
+                totalItem = totalItem,
+                metodePembayaran = metode,
+                rincianBarang = rincianStr
+            )
+            database.transactionDao().insertTransaction(trxEntity)
+
+            // Sync Transaksi ke Firebase Cloud Firestore
+            try {
+                val trxMap = hashMapOf(
+                    "transactionId" to trxIdStr,
+                    "waktu" to nowTimeStr,
+                    "totalHarga" to totalBelanja,
+                    "totalItem" to totalItem,
+                    "metodePembayaran" to metode,
+                    "rincianBarang" to rincianStr,
+                    "username" to currentUsername,
+                    "createdAt" to System.currentTimeMillis()
+                )
+                firestore.collection("users")
+                    .document(userDocId)
+                    .collection("transactions")
+                    .document(trxIdStr)
+                    .set(trxMap)
+                    .await()
+            } catch (_: Exception) {}
 
             val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
             val calendar = Calendar.getInstance()

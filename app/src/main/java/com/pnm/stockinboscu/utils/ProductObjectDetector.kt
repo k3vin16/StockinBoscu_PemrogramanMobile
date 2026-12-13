@@ -40,11 +40,11 @@ class ProductObjectDetector(private val context: Context) {
     }
 
     // Alias agar langsung cocok dengan pemanggilan di TambahProdukActivity, TransaksiActivity, dan UpdateStokActivity
-    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.45f): DetectionResult? {
+    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
         return detectTopProduct(bitmap, minConfidence)
     }
 
-    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.45f): DetectionResult? {
+    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
         val currentInterpreter = interpreter ?: return null
         if (labelsList.isEmpty()) return null
 
@@ -67,31 +67,39 @@ class ProductObjectDetector(private val context: Context) {
 
             if (dim1 == 4 + numClasses) {
                 for (boxIdx in 0 until dim2) {
-                    for (classIdx in 0 until numClasses) {
-                        val score = outputBuffer[0][4 + classIdx][boxIdx]
-                        if (score > bestScore) {
-                            bestScore = score
-                            bestClassIdx = classIdx
-                            val cx = outputBuffer[0][0][boxIdx]
-                            val cy = outputBuffer[0][1][boxIdx]
-                            val w = outputBuffer[0][2][boxIdx]
-                            val h = outputBuffer[0][3][boxIdx]
-                            bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                    val w = outputBuffer[0][2][boxIdx]
+                    val h = outputBuffer[0][3][boxIdx]
+                    val isBoxValid = (w >= 10f && h >= 10f) || (w in 0.04f..1.0f && h in 0.04f..1.0f)
+
+                    if (isBoxValid) {
+                        for (classIdx in 0 until numClasses) {
+                            val score = outputBuffer[0][4 + classIdx][boxIdx]
+                            if (score > bestScore) {
+                                bestScore = score
+                                bestClassIdx = classIdx
+                                val cx = outputBuffer[0][0][boxIdx]
+                                val cy = outputBuffer[0][1][boxIdx]
+                                bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                            }
                         }
                     }
                 }
             } else if (dim2 == 4 + numClasses) {
                 for (boxIdx in 0 until dim1) {
-                    for (classIdx in 0 until numClasses) {
-                        val score = outputBuffer[0][boxIdx][4 + classIdx]
-                        if (score > bestScore) {
-                            bestScore = score
-                            bestClassIdx = classIdx
-                            val cx = outputBuffer[0][boxIdx][0]
-                            val cy = outputBuffer[0][boxIdx][1]
-                            val w = outputBuffer[0][boxIdx][2]
-                            val h = outputBuffer[0][boxIdx][3]
-                            bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                    val w = outputBuffer[0][boxIdx][2]
+                    val h = outputBuffer[0][boxIdx][3]
+                    val isBoxValid = (w >= 10f && h >= 10f) || (w in 0.04f..1.0f && h in 0.04f..1.0f)
+
+                    if (isBoxValid) {
+                        for (classIdx in 0 until numClasses) {
+                            val score = outputBuffer[0][boxIdx][4 + classIdx]
+                            if (score > bestScore) {
+                                bestScore = score
+                                bestClassIdx = classIdx
+                                val cx = outputBuffer[0][boxIdx][0]
+                                val cy = outputBuffer[0][boxIdx][1]
+                                bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                            }
                         }
                     }
                 }

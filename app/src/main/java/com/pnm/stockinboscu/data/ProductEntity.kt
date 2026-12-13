@@ -27,10 +27,12 @@ data class ProductEntity(
     @ColumnInfo(name = "stok")
     var stok: Int,
 
+    @ColumnInfo(name = "jumlah_terjual")
+    var jumlahTerjual: Int = 0,
+
     @ColumnInfo(name = "isSynced")
     var isSynced: Boolean = false,
 
-    // Tambahan kolom untuk menyimpan lokasi foto dari galeri
     @ColumnInfo(name = "foto_uri")
     val fotoUri: String? = null
 )

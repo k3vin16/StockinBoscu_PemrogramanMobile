@@ -58,7 +58,9 @@ class TransaksiActivity : AppCompatActivity() {
 
     private var objectDetector: ProductObjectDetector? = null
     private var isAiMode: Boolean = true // Default Mode: Scan Barang AI
+    private var isProcessingAi: Boolean = false // Pengunci agar tidak menumpuk panggilan
     private var lastScanTime = 0L // Cooldown scan
+    private var lastScannedCode: String? = null // Kode/label barang terakhir yang discan
     private val keranjangMap = mutableMapOf<String, CartItem>() // Key: Barcode, Value: Data Produk + Qty
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -194,7 +196,7 @@ class TransaksiActivity : AppCompatActivity() {
             chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
             chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
 
-            tvModeScanLabel.text = "Deteksi AI Aktif..."
+            tvModeScanLabel.text = "Deteksi AI Aktif (Mencari Produk...)"
         }
 
         chipModeScanBarcode.setOnClickListener {
@@ -283,24 +285,42 @@ class TransaksiActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
+        if (isProcessingAi) {
+            imageProxy.close()
+            return
+        }
+
         if (isAiMode) {
-            val waktuSekarang = System.currentTimeMillis()
-            if (waktuSekarang - lastScanTime >= 1500) {
-                val bitmap = imageProxyToBitmap(imageProxy)
-                if (bitmap != null) {
-                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.45f)
-                    if (detection != null) {
+            val bitmap = imageProxyToBitmap(imageProxy)
+            if (bitmap != null) {
+                val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
+                if (detection != null) {
+                    val detectedLabel = detection.label
+                    val waktuSekarang = System.currentTimeMillis()
+                    val isSameItem = (detectedLabel == lastScannedCode)
+
+                    if (!isSameItem || (waktuSekarang - lastScanTime >= 1200)) {
                         lastScanTime = waktuSekarang
+                        lastScannedCode = detectedLabel
+                        isProcessingAi = true
                         val confPercent = (detection.confidence * 100).toInt()
                         runOnUiThread {
-                            tvModeScanLabel.text = "AI: ${detection.label} ($confPercent%)"
+                            tvModeScanLabel.text = "AI: $detectedLabel ($confPercent%)"
                         }
-                        prosesAiDetection(detection.label)
+                        prosesAiDetection(detectedLabel)
+                    }
+                } else {
+                    val waktuSekarang = System.currentTimeMillis()
+                    if (waktuSekarang - lastScanTime > 1500) {
+                        lastScannedCode = null
+                    }
+                    runOnUiThread {
+                        tvModeScanLabel.text = "Deteksi AI Aktif (Mencari Produk...)"
                     }
                 }
             }
             imageProxy.close()
-        } else {
+        } else { // Mode Barcode
             val mediaImage = imageProxy.image
             if (mediaImage != null) {
                 val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
@@ -354,6 +374,7 @@ class TransaksiActivity : AppCompatActivity() {
             }
 
             withContext(Dispatchers.Main) {
+                isProcessingAi = false
                 if (product != null) {
                     val existingItem = keranjangMap[product.barcode]
                     if (existingItem != null) {
@@ -387,6 +408,10 @@ class TransaksiActivity : AppCompatActivity() {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle("AI Mendeteksi Objek (#$label)")
             .setMessage("Pilih produk yang sesuai di toko Anda untuk menghubungkan AI:")
+            .setCancelable(true)
+            .setOnDismissListener {
+                isProcessingAi = false
+            }
             .setItems(prodNames) { dialog, which ->
                 val selectedProduct = allProds[which]
                 val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
@@ -405,7 +430,9 @@ class TransaksiActivity : AppCompatActivity() {
                 Toast.makeText(this, "AI berhasil dihubungkan ke ${selectedProduct.namaProduk}!", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
-            .setNegativeButton("Batal") { dialog, _ -> dialog.dismiss() }
+            .setNegativeButton("Batal") { dialog, _ ->
+                dialog.dismiss()
+            }
             .show()
     }
 
@@ -423,8 +450,11 @@ class TransaksiActivity : AppCompatActivity() {
 
     private fun validasiBarcode(barcode: String) {
         val waktuSekarang = System.currentTimeMillis()
-        if (waktuSekarang - lastScanTime < 1500) return
+        val isSameItem = (barcode == lastScannedCode)
+        if (isSameItem && (waktuSekarang - lastScanTime < 1200)) return
+        
         lastScanTime = waktuSekarang
+        lastScannedCode = barcode
 
         val prefs = getSharedPreferences("USER_PREFS", MODE_PRIVATE)
         val currentUsername = prefs.getString("LOGGED_IN_USER", "") ?: ""
@@ -438,11 +468,11 @@ class TransaksiActivity : AppCompatActivity() {
                 if (product != null) {
                     val existingItem = keranjangMap[barcode]
                     if (existingItem != null) {
-                        Toast.makeText(
-                            this@TransaksiActivity,
-                            "Barang sudah ada di keranjang. Tambah kuantitas di daftar keranjang.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        if (existingItem.qty < product.stok) {
+                            existingItem.qty += 1
+                            updateUIKeranjang()
+                            Toast.makeText(this@TransaksiActivity, "+1 ${product.namaProduk}!", Toast.LENGTH_SHORT).show()
+                        }
                     } else {
                         keranjangMap[barcode] = CartItem(product, 1)
                         updateUIKeranjang()

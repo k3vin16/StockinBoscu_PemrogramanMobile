@@ -202,10 +202,10 @@ class UpdateStokActivity : AppCompatActivity() {
 
         if (isAiMode) {
             val waktuSekarang = System.currentTimeMillis()
-            if (waktuSekarang - lastScanTime >= 1500) {
+            if (waktuSekarang - lastScanTime >= 1200) {
                 val bitmap = imageProxyToBitmap(imageProxy)
                 if (bitmap != null) {
-                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.45f)
+                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
                     if (detection != null) {
                         lastScanTime = waktuSekarang
                         val confPercent = (detection.confidence * 100).toInt()
@@ -213,6 +213,10 @@ class UpdateStokActivity : AppCompatActivity() {
                             tvModeScanLabel.text = "AI: ${detection.label} ($confPercent%)"
                         }
                         prosesAiDetection(detection.label)
+                    } else {
+                        runOnUiThread {
+                            tvModeScanLabel.text = "Deteksi AI Aktif (Mencari Produk...)"
+                        }
                     }
                 }
             }

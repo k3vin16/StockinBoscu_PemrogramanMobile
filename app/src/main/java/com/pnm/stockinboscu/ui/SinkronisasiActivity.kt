@@ -39,7 +39,6 @@ class SinkronisasiActivity : AppCompatActivity() {
         btnBackSinkron.setOnClickListener { finish() }
 
         btnSinkronSekarang.setOnClickListener {
-            // 1. Cek Koneksi Internet
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (cm.activeNetwork == null) {
                 val intentGagal = Intent(this, SinkronisasiGagalActivity::class.java).apply {
@@ -52,7 +51,6 @@ class SinkronisasiActivity : AppCompatActivity() {
             btnSinkronSekarang.isEnabled = false
             btnSinkronSekarang.text = "Menyinkronkan..."
 
-            // 2. Proses Upload dari Room ke Firebase Firestore
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
                     val userPrefs = getSharedPreferences("USER_PREFS", Context.MODE_PRIVATE)
@@ -60,24 +58,25 @@ class SinkronisasiActivity : AppCompatActivity() {
 
                     val dbRoom = AppDatabase.getDatabase(this@SinkronisasiActivity)
                     val firestore = FirebaseFirestore.getInstance()
-                    val namaToko = prefs.getString("NAMA_TOKO", "Toko_Default") ?: "Toko_Default"
+                    val userDocId = currentUsername.lowercase(Locale.getDefault())
 
-                    // Ambil semua data produk dari Room
                     val daftarProduk = dbRoom.productDao().getAllProductsSync(currentUsername)
 
-                    // Kirim data produk ke koleksi "produk" di Firestore
+                    // Kirim data produk ke sub-koleksi "users/{userDocId}/products" di Firestore
                     for (produk in daftarProduk) {
                         val dataProduk = hashMapOf(
                             "barcode" to produk.barcode,
                             "namaProduk" to produk.namaProduk,
+                            "hargaBeli" to produk.hargaBeli,
                             "hargaJual" to produk.hargaJual,
                             "stok" to produk.stok,
-                            "toko" to namaToko,
-                            "username" to currentUsername
+                            "username" to currentUsername,
+                            "updatedAt" to System.currentTimeMillis()
                         )
-                        // Gunakan barcode sebagai ID dokumen agar tidak duplikat saat disinkron ulang
-                        firestore.collection("produk")
-                            .document("${namaToko}_${produk.barcode}")
+                        firestore.collection("users")
+                            .document(userDocId)
+                            .collection("products")
+                            .document(produk.barcode)
                             .set(dataProduk)
                             .await()
                     }
@@ -90,7 +89,6 @@ class SinkronisasiActivity : AppCompatActivity() {
                         btnSinkronSekarang.isEnabled = true
                         btnSinkronSekarang.text = "Sinkronisasi Sekarang"
 
-                        // Arahkan ke halaman Sinkronisasi Berhasil
                         val intentSukses = Intent(this@SinkronisasiActivity, SinkronisasiBerhasilActivity::class.java).apply {
                             putExtra("TOTAL_TRANSAKSI", 0)
                             putExtra("TOTAL_PRODUK", daftarProduk.size)
@@ -104,7 +102,6 @@ class SinkronisasiActivity : AppCompatActivity() {
                         btnSinkronSekarang.isEnabled = true
                         btnSinkronSekarang.text = "Sinkronisasi Sekarang"
 
-                        // Arahkan ke halaman Sinkronisasi Gagal jika server menolak / timeout
                         val intentGagal = Intent(this@SinkronisasiActivity, SinkronisasiGagalActivity::class.java).apply {
                             putExtra("PESAN_ERROR", e.localizedMessage ?: "Gagal mengirim data ke Firebase.")
                         }
@@ -118,7 +115,7 @@ class SinkronisasiActivity : AppCompatActivity() {
             val terakhir = tvTerakhirSinkron.text
             AlertDialog.Builder(this)
                 .setTitle("Log Sinkronisasi")
-                .setMessage("• Cloud Provider: Google Firebase\n• Database: Cloud Firestore\n• Status: Siap Sinkron\n• Terakhir Sinkron: $terakhir")
+                .setMessage("• Cloud Provider: Google Firebase\n• Database: Cloud Firestore\n• Struktur: users/{username}/products\n• Terakhir Sinkron: $terakhir")
                 .setPositiveButton("Tutup", null)
                 .show()
         }

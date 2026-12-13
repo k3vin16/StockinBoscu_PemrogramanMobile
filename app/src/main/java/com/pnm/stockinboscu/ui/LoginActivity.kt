@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.pnm.stockinboscu.MainActivity
 import com.pnm.stockinboscu.R
 import com.pnm.stockinboscu.data.AppDatabase
+import com.pnm.stockinboscu.data.ProductEntity
 import com.pnm.stockinboscu.data.UserEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ class LoginActivity : AppCompatActivity() {
 
         val database = AppDatabase.getDatabase(this)
         val userDao = database.userDao()
+        val productDao = database.productDao()
 
         btnLogin.setOnClickListener {
             val inputUsername = etUsername.text.toString().trim()
@@ -66,7 +68,7 @@ class LoginActivity : AppCompatActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val docIdLower = inputUsername.lowercase(Locale.getDefault())
 
-                // 1. Cek di Room DB Lokal HP ini (Case Insensitive)
+                // 1. Cek di Room DB Lokal HP ini
                 var user = userDao.getUserByUsername(inputUsername)
                 if (user == null && docIdLower != inputUsername) {
                     user = userDao.getUserByUsername(docIdLower)
@@ -78,10 +80,8 @@ class LoginActivity : AppCompatActivity() {
                 if (user == null) {
                     val firestore = FirebaseFirestore.getInstance()
                     try {
-                        // Pathway A: Cek Document ID Lowercase (misal: "kevin")
                         var doc = firestore.collection("users").document(docIdLower).get().await()
 
-                        // Pathway B: Cek Document ID Case Asli (misal: "Kevin")
                         if (!doc.exists() && docIdLower != inputUsername) {
                             doc = firestore.collection("users").document(inputUsername).get().await()
                         }
@@ -94,7 +94,6 @@ class LoginActivity : AppCompatActivity() {
                             userDao.insertUser(newUser)
                             user = newUser
                         } else {
-                            // Pathway C: Query by username_lower or username field
                             val querySnap = firestore.collection("users")
                                 .whereEqualTo("username_lower", docIdLower)
                                 .get().await()
@@ -107,22 +106,42 @@ class LoginActivity : AppCompatActivity() {
                                 val newUser = UserEntity(username = fetchedUsername, phone = fetchedPhone, password = fetchedPassword)
                                 userDao.insertUser(newUser)
                                 user = newUser
-                            } else {
-                                val querySnapOriginal = firestore.collection("users")
-                                    .whereEqualTo("username", inputUsername)
-                                    .get().await()
-
-                                if (!querySnapOriginal.isEmpty) {
-                                    val firstDoc = querySnapOriginal.documents.first()
-                                    val fetchedUsername = firstDoc.getString("username") ?: inputUsername
-                                    val fetchedPhone = firstDoc.getString("phone") ?: ""
-                                    val fetchedPassword = firstDoc.getString("password") ?: ""
-                                    val newUser = UserEntity(username = fetchedUsername, phone = fetchedPhone, password = fetchedPassword)
-                                    userDao.insertUser(newUser)
-                                    user = newUser
-                                }
                             }
                         }
+
+                        // 3. Jika pengguna berhasil diunduh dari Cloud, unduh pula katalog produk milik toko dari sub-koleksi
+                        if (user != null) {
+                            try {
+                                val targetDocId = user.username.lowercase(Locale.getDefault())
+                                val productsSnap = firestore.collection("users")
+                                    .document(targetDocId)
+                                    .collection("products")
+                                    .get().await()
+
+                                for (pDoc in productsSnap.documents) {
+                                    val bCode = pDoc.getString("barcode") ?: pDoc.id
+                                    val pName = pDoc.getString("namaProduk") ?: ""
+                                    val hBeli = pDoc.getLong("hargaBeli")?.toInt() ?: 0
+                                    val hJual = pDoc.getLong("hargaJual")?.toInt() ?: 0
+                                    val pStok = pDoc.getLong("stok")?.toInt() ?: 0
+
+                                    val existingProd = productDao.getProductByBarcode(bCode, user.username)
+                                    if (existingProd == null) {
+                                        val cloudProd = ProductEntity(
+                                            username = user.username,
+                                            barcode = bCode,
+                                            namaProduk = pName,
+                                            hargaBeli = hBeli,
+                                            hargaJual = hJual,
+                                            stok = pStok,
+                                            isSynced = true
+                                        )
+                                        productDao.insertProduct(cloudProd)
+                                    }
+                                }
+                            } catch (_: Exception) {}
+                        }
+
                     } catch (e: Exception) {
                         Log.e("LoginActivity", "Cloud User Fetch Error", e)
                         cloudFetchError = e.localizedMessage ?: "Koneksi cloud bermasalah"
