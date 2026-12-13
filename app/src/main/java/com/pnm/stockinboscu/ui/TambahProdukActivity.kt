@@ -53,7 +53,7 @@ class TambahProdukActivity : AppCompatActivity() {
     private lateinit var tvModeScanLabel: TextView
 
     private var objectDetector: ProductObjectDetector? = null
-    private var isAiMode: Boolean = true
+    private var scanMode: String = "DUAL" // "DUAL", "AI", "BARCODE"
     private var fotoUri: Uri? = null
     private var lastAiDetectTime = 0L
     private var detectedAiLabel: String? = null
@@ -127,25 +127,39 @@ class TambahProdukActivity : AppCompatActivity() {
 
     private fun setupModeSwitchers() {
         chipModeScanAi.setOnClickListener {
-            isAiMode = true
-            chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
-            chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
-
-            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
-            chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
-
-            tvModeScanLabel.text = "Arahkan kamera ke produk untuk deteksi AI"
+            if (scanMode == "AI") {
+                scanMode = "DUAL"
+                chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
+                chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
+                chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
+                chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
+                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode Aktif..."
+            } else {
+                scanMode = "AI"
+                chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
+                chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
+                chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
+                chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
+                tvModeScanLabel.text = "Fokus Deteksi Produk AI..."
+            }
         }
 
         chipModeScanBarcode.setOnClickListener {
-            isAiMode = false
-            chipModeScanBarcode.setBackgroundColor(Color.parseColor("#0A2A1B"))
-            chipModeScanBarcode.setTextColor(Color.parseColor("#FFFFFF"))
-
-            chipModeScanAi.setBackgroundColor(Color.parseColor("#FFFFFF"))
-            chipModeScanAi.setTextColor(Color.parseColor("#0A2A1B"))
-
-            tvModeScanLabel.text = "Arahkan kamera ke barcode produk"
+            if (scanMode == "BARCODE") {
+                scanMode = "DUAL"
+                chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
+                chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
+                chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
+                chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
+                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode Aktif..."
+            } else {
+                scanMode = "BARCODE"
+                chipModeScanBarcode.setBackgroundColor(Color.parseColor("#0A2A1B"))
+                chipModeScanBarcode.setTextColor(Color.parseColor("#FFFFFF"))
+                chipModeScanAi.setBackgroundColor(Color.parseColor("#FFFFFF"))
+                chipModeScanAi.setTextColor(Color.parseColor("#0A2A1B"))
+                tvModeScanLabel.text = "Fokus Pemindai Barcode..."
+            }
         }
     }
 
@@ -183,31 +197,12 @@ class TambahProdukActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun processImageProxy(imageProxy: androidx.camera.core.ImageProxy) {
-        if (isAiMode) {
-            val waktuSekarang = System.currentTimeMillis()
-            if (waktuSekarang - lastAiDetectTime >= 1500) {
-                val bitmap = imageProxyToBitmap(imageProxy)
-                if (bitmap != null) {
-                    val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
-                    if (detection != null) {
-                        lastAiDetectTime = waktuSekarang
-                        detectedAiLabel = detection.label
-                        runOnUiThread {
-                            if (etNamaProduk.text.isNull_or_empty() || etNamaProduk.text.toString() == detection.label) {
-                                etNamaProduk.setText(detection.label)
-                                Toast.makeText(this, "AI Mendeteksi: ${detection.label}", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                }
-            }
-            imageProxy.close()
-        } else {
-            val mediaImage = imageProxy.image
+        val mediaImage = imageProxy.image
+
+        if (scanMode == "BARCODE") {
             if (mediaImage != null) {
                 val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                 val scanner = BarcodeScanning.getClient()
-
                 scanner.process(image)
                     .addOnSuccessListener { barcodes ->
                         for (barcode in barcodes) {
@@ -215,17 +210,69 @@ class TambahProdukActivity : AppCompatActivity() {
                                 runOnUiThread {
                                     if (etBarcode.text.toString() != nilaiBarcode) {
                                         etBarcode.setText(nilaiBarcode)
+                                        Toast.makeText(this, "Barcode Terbaca: $nilaiBarcode", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
                         }
                     }
-                    .addOnCompleteListener {
-                        imageProxy.close()
-                    }
+                    .addOnCompleteListener { imageProxy.close() }
             } else {
                 imageProxy.close()
             }
+            return
+        }
+
+        // Mode DUAL atau AI: Jalankan Barcode & AI Object Detector secara Simultans
+        if (mediaImage != null) {
+            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            val scanner = BarcodeScanning.getClient()
+
+            scanner.process(image)
+                .addOnSuccessListener { barcodes ->
+                    var barcodeFound = false
+                    for (barcode in barcodes) {
+                        barcode.rawValue?.let { nilaiBarcode ->
+                            if (nilaiBarcode.isNotEmpty()) {
+                                barcodeFound = true
+                                runOnUiThread {
+                                    if (etBarcode.text.toString() != nilaiBarcode) {
+                                        etBarcode.setText(nilaiBarcode)
+                                        Toast.makeText(this, "Barcode Terbaca: $nilaiBarcode", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Jika barcode fisik tidak terbaca, jalankan pemindai objek AI!
+                    if (!barcodeFound && (scanMode == "DUAL" || scanMode == "AI")) {
+                        val waktuSekarang = System.currentTimeMillis()
+                        if (waktuSekarang - lastAiDetectTime >= 1200) {
+                            val bitmap = imageProxyToBitmap(imageProxy)
+                            if (bitmap != null) {
+                                val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
+                                if (detection != null) {
+                                    lastAiDetectTime = waktuSekarang
+                                    detectedAiLabel = detection.label
+                                    val confPercent = (detection.confidence * 100).toInt()
+                                    runOnUiThread {
+                                        if (etNamaProduk.text.isNull_or_empty() || etNamaProduk.text.toString() == detection.label) {
+                                            etNamaProduk.setText(detection.label)
+                                            tvModeScanLabel.text = "AI: ${detection.label} ($confPercent%)"
+                                            Toast.makeText(this, "AI Mendeteksi: ${detection.label}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .addOnCompleteListener {
+                    imageProxy.close()
+                }
+        } else {
+            imageProxy.close()
         }
     }
 
@@ -269,7 +316,6 @@ class TambahProdukActivity : AppCompatActivity() {
             return
         }
 
-        // Jika barcode kosong, buat barcode unik berbasis timestamp agar produk tidak saling menimpa
         if (barcodeInput.isEmpty()) {
             barcodeInput = "BC_${System.currentTimeMillis()}"
         }
@@ -308,14 +354,12 @@ class TambahProdukActivity : AppCompatActivity() {
                 )
                 productDao.insertProduct(produkBaru)
 
-                // Simpan pemetaan AI Label ke Nama Asli Produk
                 val rawAiLabel = detectedAiLabel
                 if (!rawAiLabel.isNullOrEmpty()) {
                     val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
                     storePrefs.edit().putString("AI_MAP_${currentUsername}_${rawAiLabel}", nama).apply()
                 }
 
-                // Otomatis sinkronkan produk baru ini ke Cloud Firestore
                 try {
                     val firestore = FirebaseFirestore.getInstance()
                     val userDocId = currentUsername.lowercase(Locale.getDefault())
