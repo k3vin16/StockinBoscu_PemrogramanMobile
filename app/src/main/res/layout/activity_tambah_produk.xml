@@ -87,10 +87,10 @@
                 app:strokeWidth="1dp" />
         </LinearLayout>
 
-        <!-- Area Kamera Scanner Barcode & AI (Radius 20dp) -->
+        <!-- Area Kamera Scanner Barcode & AI (Radius 20dp, Potrait 4:3 style) -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
-            android:layout_height="170dp"
+            android:layout_height="320dp"
             android:layout_marginHorizontal="20dp"
             app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
@@ -105,12 +105,13 @@
                 <androidx.camera.view.PreviewView
                     android:id="@+id/viewFinder"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="match_parent"
+                    app:scaleType="fillCenter" />
 
-                <!-- Target Area Overlay -->
+                <!-- Target Area Overlay Potrait -->
                 <View
-                    android:layout_width="200dp"
-                    android:layout_height="80dp"
+                    android:layout_width="220dp"
+                    android:layout_height="180dp"
                     android:layout_centerInParent="true"
                     android:background="@drawable/bg_hollow_box" />
 

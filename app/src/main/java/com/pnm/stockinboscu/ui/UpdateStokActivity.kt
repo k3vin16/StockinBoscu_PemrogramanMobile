@@ -244,7 +244,7 @@ class UpdateStokActivity : AppCompatActivity() {
                     if (!itemFound && (scanMode == "DUAL" || scanMode == "AI")) {
                         val bitmap = imageProxyToBitmap(imageProxy)
                         if (bitmap != null) {
-                            val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
+                            val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.55f)
                             if (detection != null) {
                                 itemFound = true
                                 if (!hasScannedCurrentObject) {

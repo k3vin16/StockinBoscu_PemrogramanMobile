@@ -31,21 +31,30 @@ class ProductObjectDetector(private val context: Context) {
     init {
         try {
             val modelBuffer = FileUtil.loadMappedFile(context, "model_produk.tflite")
-            val options = Interpreter.Options().apply { setNumThreads(4) }
+            val options = Interpreter.Options().apply {
+                setNumThreads(4)
+                setUseXNNPACK(true) // Mempercepat komputasi & akurasi floating point TFLite di Android
+            }
             interpreter = Interpreter(modelBuffer, options)
             labelsList = FileUtil.loadLabels(context, "labels.txt")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            Log.d("ProductObjectDetector", "Model custom dimuat (${labelsList.size} kelas): $labelsList")
         } catch (e: Exception) {
             Log.e("ProductObjectDetector", "Gagal memuat model TFLite: ${e.message}", e)
         }
     }
 
-    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.65f): DetectionResult? {
+    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
         return detectTopProduct(bitmap, minConfidence)
     }
 
-    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.65f): DetectionResult? {
+    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
         val currentInterpreter = interpreter ?: return null
         if (labelsList.isEmpty()) return null
+
+        // Gunakan nilai threshold dinamis dari pemanggil (35%)
+        val effectiveThreshold = minConfidence
 
         return try {
             var tensorImage = TensorImage.fromBitmap(bitmap)
@@ -61,52 +70,86 @@ class ProductObjectDetector(private val context: Context) {
             var bestScore = 0f
             var bestClassIdx = -1
             var bestBox: RectF? = null
-
             val numClasses = labelsList.size
 
             if (dim1 == 4 + numClasses) {
+                // Format: [1, 7, 2100] (4 bbox + 3 classes)
                 for (boxIdx in 0 until dim2) {
-                    val w = outputBuffer[0][2][boxIdx]
-                    val h = outputBuffer[0][3][boxIdx]
-                    val isBoxValid = (w in 30f..310f && h in 30f..310f) || (w in 0.10f..0.95f && h in 0.10f..0.95f)
+                    var maxClassScore = 0f
+                    var maxClassIndex = -1
 
-                    if (isBoxValid) {
-                        for (classIdx in 0 until numClasses) {
-                            val score = outputBuffer[0][4 + classIdx][boxIdx]
-                            if (score > bestScore) {
-                                bestScore = score
-                                bestClassIdx = classIdx
-                                val cx = outputBuffer[0][0][boxIdx]
-                                val cy = outputBuffer[0][1][boxIdx]
-                                bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
-                            }
+                    for (classIdx in 0 until numClasses) {
+                        val score = outputBuffer[0][4 + classIdx][boxIdx]
+                        if (score > maxClassScore) {
+                            maxClassScore = score
+                            maxClassIndex = classIdx
                         }
+                    }
+
+                    if (maxClassScore > bestScore) {
+                        bestScore = maxClassScore
+                        bestClassIdx = maxClassIndex
+                        val cx = outputBuffer[0][0][boxIdx]
+                        val cy = outputBuffer[0][1][boxIdx]
+                        val w = outputBuffer[0][2][boxIdx]
+                        val h = outputBuffer[0][3][boxIdx]
+                        bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
                     }
                 }
             } else if (dim2 == 4 + numClasses) {
+                // Format: [1, 2100, 7] (4 bbox + 3 classes)
                 for (boxIdx in 0 until dim1) {
-                    val w = outputBuffer[0][boxIdx][2]
-                    val h = outputBuffer[0][boxIdx][3]
-                    val isBoxValid = (w in 30f..310f && h in 30f..310f) || (w in 0.10f..0.95f && h in 0.10f..0.95f)
+                    var maxClassScore = 0f
+                    var maxClassIndex = -1
 
-                    if (isBoxValid) {
-                        for (classIdx in 0 until numClasses) {
-                            val score = outputBuffer[0][boxIdx][4 + classIdx]
-                            if (score > bestScore) {
-                                bestScore = score
-                                bestClassIdx = classIdx
-                                val cx = outputBuffer[0][boxIdx][0]
-                                val cy = outputBuffer[0][boxIdx][1]
-                                bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
-                            }
+                    for (classIdx in 0 until numClasses) {
+                        val score = outputBuffer[0][boxIdx][4 + classIdx]
+                        if (score > maxClassScore) {
+                            maxClassScore = score
+                            maxClassIndex = classIdx
                         }
+                    }
+
+                    if (maxClassScore > bestScore) {
+                        bestScore = maxClassScore
+                        bestClassIdx = maxClassIndex
+                        val cx = outputBuffer[0][boxIdx][0]
+                        val cy = outputBuffer[0][boxIdx][1]
+                        val w = outputBuffer[0][boxIdx][2]
+                        val h = outputBuffer[0][boxIdx][3]
+                        bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+                    }
+                }
+            } else if (dim2 > numClasses) {
+                // Format TFLite Default: [1, 2100, x] dimana classIdx ada di akhir (misal format SSD/MobileNet)
+                for (boxIdx in 0 until dim1) {
+                    var maxClassScore = 0f
+                    var maxClassIndex = -1
+
+                    for (classIdx in 0 until numClasses) {
+                        val score = outputBuffer[0][boxIdx][4 + classIdx]
+                        if (score > maxClassScore) {
+                            maxClassScore = score
+                            maxClassIndex = classIdx
+                        }
+                    }
+
+                    if (maxClassScore > bestScore) {
+                        bestScore = maxClassScore
+                        bestClassIdx = maxClassIndex
+                        val cx = outputBuffer[0][boxIdx][0]
+                        val cy = outputBuffer[0][boxIdx][1]
+                        val w = outputBuffer[0][boxIdx][2]
+                        val h = outputBuffer[0][boxIdx][3]
+                        bestBox = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
                     }
                 }
             }
 
-            if (bestClassIdx != -1 && bestScore >= minConfidence) {
+            if (bestClassIdx != -1 && bestScore >= effectiveThreshold) {
+                val detectedName = formatLabelName(labelsList[bestClassIdx])
                 DetectionResult(
-                    label = formatLabelName(labelsList[bestClassIdx]),
+                    label = detectedName,
                     confidence = bestScore,
                     box = bestBox
                 )
