@@ -194,7 +194,7 @@ class TransaksiActivity : AppCompatActivity() {
                 chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
                 chipModeScanBarcode.setBackgroundColor(Color.parseColor("#FFFFFF"))
                 chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
-                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode Aktif..."
+                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode..."
             } else {
                 scanMode = "AI"
                 chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
@@ -212,7 +212,7 @@ class TransaksiActivity : AppCompatActivity() {
                 chipModeScanBarcode.setTextColor(Color.parseColor("#0A2A1B"))
                 chipModeScanAi.setBackgroundColor(Color.parseColor("#0A2A1B"))
                 chipModeScanAi.setTextColor(Color.parseColor("#FFFFFF"))
-                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode Aktif..."
+                tvModeScanLabel.text = "Deteksi Otomatis AI & Barcode..."
             } else {
                 scanMode = "BARCODE"
                 chipModeScanBarcode.setBackgroundColor(Color.parseColor("#0A2A1B"))
@@ -335,7 +335,7 @@ class TransaksiActivity : AppCompatActivity() {
                     if (!itemFound && (scanMode == "DUAL" || scanMode == "AI")) {
                         val bitmap = imageProxyToBitmap(imageProxy)
                         if (bitmap != null) {
-                            val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.35f)
+                            val detection = objectDetector?.detectObject(bitmap, minConfidence = 0.65f)
                             if (detection != null) {
                                 itemFound = true
                                 if (!hasScannedCurrentObject) {
@@ -388,12 +388,6 @@ class TransaksiActivity : AppCompatActivity() {
                         targetQuery.contains(p.namaProduk, ignoreCase = true) ||
                         p.barcode.equals(targetQuery, ignoreCase = true)
                     }
-
-                    // Auto-link jika toko baru punya 1 produk
-                    if (product == null && allProds.size == 1) {
-                        product = allProds[0]
-                        storePrefs.edit().putString("AI_MAP_${currentUsername}_${label}", product.namaProduk).apply()
-                    }
                 }
             }
 
@@ -415,49 +409,11 @@ class TransaksiActivity : AppCompatActivity() {
                         Toast.makeText(this@TransaksiActivity, "${product.namaProduk} ditambahkan!", Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    val allProds = withContext(Dispatchers.IO) { productDao.getAllProducts(currentUsername) }
-                    if (allProds.isNotEmpty()) {
-                        showQuickAiLinkerDialog(label, allProds, currentUsername)
-                    } else {
-                        Toast.makeText(this@TransaksiActivity, "AI mendeteksi objek ($label). Belum ada produk di toko.", Toast.LENGTH_SHORT).show()
-                    }
+                    val displayName = if (mappedName.isNotEmpty()) mappedName else label
+                    Toast.makeText(this@TransaksiActivity, "AI Mendeteksi: $displayName (Belum Dihubungkan)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
-    }
-
-    private fun showQuickAiLinkerDialog(label: String, allProds: List<ProductEntity>, username: String) {
-        val prodNames = allProds.map { "${it.namaProduk} (Stok: ${it.stok})" }.toTypedArray()
-
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("AI Mendeteksi Objek (#$label)")
-            .setMessage("Pilih produk yang sesuai di toko Anda untuk menghubungkan AI:")
-            .setCancelable(true)
-            .setOnDismissListener {
-                isProcessingAi = false
-            }
-            .setItems(prodNames) { dialog, which ->
-                val selectedProduct = allProds[which]
-                val storePrefs = getSharedPreferences("StockinBoscuPrefs", MODE_PRIVATE)
-                storePrefs.edit().putString("AI_MAP_${username}_${label}", selectedProduct.namaProduk).apply()
-
-                val existingItem = keranjangMap[selectedProduct.barcode]
-                if (existingItem != null) {
-                    if (existingItem.qty < selectedProduct.stok) {
-                        existingItem.qty += 1
-                        updateUIKeranjang()
-                    }
-                } else {
-                    keranjangMap[selectedProduct.barcode] = CartItem(selectedProduct, 1)
-                    updateUIKeranjang()
-                }
-                Toast.makeText(this, "AI berhasil dihubungkan ke ${selectedProduct.namaProduk}!", Toast.LENGTH_SHORT).show()
-                dialog.dismiss()
-            }
-            .setNegativeButton("Batal") { dialog, _ ->
-                dialog.dismiss()
-            }
-            .show()
     }
 
     private fun imageProxyToBitmap(imageProxy: androidx.camera.core.ImageProxy): Bitmap? {

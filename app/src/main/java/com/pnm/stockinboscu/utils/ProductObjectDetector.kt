@@ -39,12 +39,11 @@ class ProductObjectDetector(private val context: Context) {
         }
     }
 
-    // Alias agar langsung cocok dengan pemanggilan di TambahProdukActivity, TransaksiActivity, dan UpdateStokActivity
-    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
+    fun detectObject(bitmap: Bitmap, minConfidence: Float = 0.65f): DetectionResult? {
         return detectTopProduct(bitmap, minConfidence)
     }
 
-    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.35f): DetectionResult? {
+    fun detectTopProduct(bitmap: Bitmap, minConfidence: Float = 0.65f): DetectionResult? {
         val currentInterpreter = interpreter ?: return null
         if (labelsList.isEmpty()) return null
 
@@ -69,7 +68,7 @@ class ProductObjectDetector(private val context: Context) {
                 for (boxIdx in 0 until dim2) {
                     val w = outputBuffer[0][2][boxIdx]
                     val h = outputBuffer[0][3][boxIdx]
-                    val isBoxValid = (w >= 10f && h >= 10f) || (w in 0.04f..1.0f && h in 0.04f..1.0f)
+                    val isBoxValid = (w in 30f..310f && h in 30f..310f) || (w in 0.10f..0.95f && h in 0.10f..0.95f)
 
                     if (isBoxValid) {
                         for (classIdx in 0 until numClasses) {
@@ -88,7 +87,7 @@ class ProductObjectDetector(private val context: Context) {
                 for (boxIdx in 0 until dim1) {
                     val w = outputBuffer[0][boxIdx][2]
                     val h = outputBuffer[0][boxIdx][3]
-                    val isBoxValid = (w >= 10f && h >= 10f) || (w in 0.04f..1.0f && h in 0.04f..1.0f)
+                    val isBoxValid = (w in 30f..310f && h in 30f..310f) || (w in 0.10f..0.95f && h in 0.10f..0.95f)
 
                     if (isBoxValid) {
                         for (classIdx in 0 until numClasses) {
